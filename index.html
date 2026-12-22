@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agendakader</title>
+<style>
+  /* ====== Kleuren en lettertype: pas hier aan ====== */
+  :root {
+    --bg: #f6f1e7;        /* warm gebroken wit */
+    --text: #2b2a28;      /* bijna zwart */
+    --soft: #6d6a64;      /* rustig grijs voor bijzaken */
+    --accent: #2f5d50;    /* donkergroen voor "Vandaag" */
+    --line: #ddd4c4;
+    --night-bg: #000;
+    --night-text: #5a5a5a;
+    --s: 1;               /* schaal; wordt automatisch kleiner als alles niet past */
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  .screen { height: 100vh; width: 100vw; display: flex; flex-direction: column; padding: 6vh 6vw; }
+
+  /* Dag */
+  /* Indeling: links boven dag/datum, links onderaan thuisverpleging, rechts de afspraken, onderaan over de volle breedte het bericht */
+  #day { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr auto; column-gap: 6vw; row-gap: 4vh; }
+  .head { grid-column: 1; grid-row: 1; align-self: start; }
+  #care { grid-column: 1; grid-row: 1; align-self: end; }
+  .weekday { white-space: nowrap; font-size: calc(17vmin * var(--s) * var(--w, 1)); font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
+  .part { font-size: calc(10vmin * var(--s)); font-weight: 400; color: var(--soft); line-height: 1.15; margin-top: 1vh; }
+  .date { font-size: calc(5.5vmin * var(--s)); color: var(--soft); margin-top: 2vh; }
+
+  .care { display: flex; align-items: center; gap: 2.5vmin; padding: 2vh 2.2vmin; border-radius: 2vmin; background: #ece4d4; width: fit-content; max-width: 100%; }
+  .care-icon { width: calc(7vmin * var(--s)); height: calc(7vmin * var(--s)); flex: 0 0 auto; }
+  .care-icon svg { width: 100%; height: 100%; fill: #3f8a4f; display: block; }
+  .care.done .care-icon { width: calc(5vmin * var(--s)); height: calc(5vmin * var(--s)); opacity: 0.45; }
+  .care-label { font-size: calc(3.2vmin * var(--s)); color: var(--soft); font-weight: 600; }
+  .care-text { font-size: calc(4.4vmin * var(--s)); font-weight: 600; line-height: 1.15; }
+  .care.done { background: none; padding-left: 0; }
+  .care.done .care-text { color: var(--soft); font-weight: 400; }
+  .message { grid-column: 1 / -1; grid-row: 2; font-size: calc(6vmin * var(--s)); line-height: 1.25; border-top: 0.4vmin solid var(--line); padding-top: 3vh; }
+  .message:empty { display: none; }
+  .msgline { display: flex; align-items: center; gap: 2vmin; }
+  .msgline + .msgline { margin-top: 1.5vh; }
+  /* Twee of meer berichten: een groen bolletje voor elk, zodat je ziet dat het aparte berichten zijn */
+  .message.bolletjes .msgline.gewoon::before { content: ""; flex: 0 0 auto; width: calc(2vmin * var(--s)); height: calc(2vmin * var(--s)); border-radius: 50%; background: var(--accent); align-self: flex-start; margin-top: calc(2.6vmin * var(--s)); }
+  .message.bolletjes .msgline + .msgline { margin-top: 2.5vh; }
+  .msgline .photo { width: calc(10vmin * var(--s)); height: calc(10vmin * var(--s)); }
+  .cake { margin-right: 2vmin; }
+  .items { grid-column: 2; grid-row: 1; align-self: start; padding-top: 1.5vh; display: flex; flex-direction: column; gap: 4vh; min-width: 0; }
+  .item { display: flex; align-items: center; gap: 3.5vmin; }
+  .photo { width: calc(14vmin * var(--s)); height: calc(14vmin * var(--s)); border-radius: 50%; object-fit: cover; flex: 0 0 auto; background: var(--line); }
+  .photo.spacer { background: none; }
+  .photo.cross { background: none; border-radius: 0; display: flex; align-items: center; justify-content: center; }
+  .photo.cross svg { width: 70%; height: 70%; fill: #3f8a4f; }
+  .photo.duo { position: relative; background: none; border-radius: 0; }
+  .photo.duo img { position: absolute; width: 74%; height: 74%; border-radius: 50%; object-fit: cover; border: 0.5vmin solid var(--bg); background: var(--line); }
+  .photo.duo img:first-child { left: 0; top: 0; }
+  .photo.duo img:last-child { right: 0; bottom: 0; }
+  .itemtext { display: flex; flex-direction: column; gap: 0.6vh; min-width: 0; }
+  .meta { font-size: calc(4.6vmin * var(--s)); line-height: 1.1; display: flex; gap: 2vmin; white-space: nowrap; }
+  .when { font-weight: 700; color: var(--accent); }
+  .when.tomorrow { color: var(--soft); }
+  .time { color: var(--soft); }
+  .title { font-size: calc(6.5vmin * var(--s)); line-height: 1.1; font-weight: 600; }
+  /* Voorbije afspraken van vandaag: grijs, kleiner, met vinkje */
+  .item.past { opacity: 0.55; }
+  .item.past .meta { font-size: calc(3.6vmin * var(--s)); }
+  .item.past .when { color: var(--soft); font-weight: 600; }
+  .item.past .title { font-size: calc(4.2vmin * var(--s)); font-weight: 400; color: var(--soft); }
+  .item.past .photo { width: calc(9vmin * var(--s)); height: calc(9vmin * var(--s)); filter: grayscale(1); margin: 0 calc(2.5vmin * var(--s)); }
+  /* Komende afspraken van vandaag: groter en voller, zodat ze eruit springen */
+  .item.today .title { font-size: calc(7.5vmin * var(--s)); font-weight: 700; }
+  .item.today .meta { font-size: calc(5vmin * var(--s)); }
+  /* Afspraak van morgen: iets kleiner dan vandaag */
+  .item.tomorrow .title { font-size: calc(5.5vmin * var(--s)); }
+  .item.tomorrow .meta { font-size: calc(4vmin * var(--s)); }
+  .item.tomorrow .photo { width: calc(11vmin * var(--s)); height: calc(11vmin * var(--s)); margin: 0 calc(1.5vmin * var(--s)); }
+
+  /* Nacht */
+  .night { background: var(--night-bg); color: var(--night-text); justify-content: center; align-items: center; text-align: center; gap: 3vh; }
+  .night .big { font-size: 8vmin; }
+  .night .small { font-size: 5vmin; }
+
+  /* Staand scherm: alles onder elkaar (dag, afspraken, thuisverpleging, bericht) */
+  @media (orientation: portrait) {
+    #day { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; row-gap: 4vh; }
+    .head { grid-column: 1; grid-row: 1; }
+    .items { grid-column: 1; grid-row: 2; padding-top: 2vh; align-self: stretch; }
+    /* Afspraak van morgen: altijd onderaan, net boven de streep van het bericht, met een dun lijntje erboven */
+    .item.first-tomorrow { margin-top: auto; border-top: 0.25vmin solid var(--line); padding-top: 3vh; }
+    #care { display: none; }
+    .message { grid-row: 3; }
+  }
+
+  .hidden { display: none !important; }
+  body.stil { cursor: none; }   /* muis verbergen na 3 seconden stilstand */
+</style>
+</head>
+<body>
+
+<main id="day" class="screen hidden">
+  <div class="head">
+    <div id="weekday" class="weekday"></div>
+    <div id="part" class="part"></div>
+    <div id="date" class="date"></div>
+  </div>
+  <div id="care" class="care hidden"></div>
+  <div id="items" class="items"></div>
+  <div id="message" class="message"></div>
+</main>
+
+<main id="night" class="screen night hidden">
+  <div id="nightBig" class="big"></div>
+  <div id="nightSmall" class="small"></div>
+</main>
+
+<script>
+/* =====================================================================
+   INSTELLINGEN — dit is het enige deel dat je normaal aanpast
+   ===================================================================== */
+const params = new URLSearchParams(location.search);
+
+const CONFIG = {
+  // Adres van je Google Apps Script web-app (zie stap 2 van de gids).
+  // Je kunt het hier invullen, of beter: meegeven in het adres van de pagina
+  // als ?data=https://script.google.com/macros/s/.../exec
+  // (zo staat het niet in een openbaar bestand op GitHub).
+  // Niets ingevuld = voorbeeldgegevens tonen.
+  DATA_URL: params.get("data") || "",
+
+  // Dagdelen (uur waarop elk deel begint)
+  OCHTEND: 7,
+  MIDDAG: 12,
+  AVOND: 18,
+  NACHT: 22,          // van dit uur tot OCHTEND is het nachtscherm (als TOON_NACHTSCHERM aan staat)
+  TOON_NACHTSCHERM: false, // false = ook 's nachts gewoon het dagoverzicht tonen
+
+  TOON_DAGDEEL: false, // "ochtend/middag/avond" onder de dag tonen
+  TOON_DATUM: true,   // "4 december" klein onder de dag
+  TOON_UUR: true,     // "om 14 uur" achter een afspraak
+  MAX_VANDAAG: 4,     // hoeveel afspraken van vandaag tonen (past het niet, dan wordt alles kleiner)
+  MAX_MORGEN: 1,      // hoeveel afspraken van morgen tonen
+
+  VERPLEGING_PREFIX: "Verpleging",  // agenda-titels die hiermee beginnen = thuisverpleging (vaste plek links)
+  VERJAARDAG_PREFIX: "Verjaardag",  // agenda-titels die hiermee beginnen = verjaardag (onderaan, met taartje)
+  BERICHT_PREFIX: "Bericht:",   // agenda-titels die hiermee beginnen = bericht van de dag
+  MAX_BERICHTEN: 2,             // hoeveel berichten tegelijk onderaan (onder elkaar)
+  STANDAARD_BERICHT: "",  // tekst die onderaan staat als er die dag geen bericht is (leeg = niets tonen)
+
+  NACHT_GROOT: "Het is nacht.",
+  NACHT_KLEIN: "Je kunt rustig verder slapen.",
+
+  GEGEVENS_ELKE_MIN: 5,         // agenda ophalen elke x minuten
+  HERLAAD_PAGINA_ELKE_UUR: 6    // pagina volledig herladen (nieuwe versie ophalen)
+};
+/* ===================================================================== */
+
+const DAGEN = ["Zondag","Maandag","Dinsdag","Woensdag","Donderdag","Vrijdag","Zaterdag"];
+const MAANDEN = ["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"];
+
+// Testen: ?tijd=2026-12-04T20:30 zet de klok vast, ?demo=1 forceert voorbeeldgegevens
+const vasteTijd = params.get("tijd") ? new Date(params.get("tijd")) : null;
+function nu() { return vasteTijd ? new Date(vasteTijd) : new Date(); }
+
+let events = [];
+let photos = {};   // { "Jan": "data:image/jpeg;base64,..." } — komt uit de Drive-map via het script
+
+function startVanDag(d, plus = 0) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + plus); return x; }
+
+function voorbeeldGegevens() {
+  const n = nu();
+  const at = (plus, h, m = 0) => new Date(n.getFullYear(), n.getMonth(), n.getDate() + plus, h, m).toISOString();
+  const dag = (plus, dagen) => [new Date(n.getFullYear(), n.getMonth(), n.getDate() + plus).toISOString(), new Date(n.getFullYear(), n.getMonth(), n.getDate() + plus + dagen).toISOString()];
+  const [b1, e1] = dag(-1, 4), [b2, e2] = dag(0, 1);
+  return [
+    { title: "Verpleging: Sofie", start: at(0, 8), end: at(0, 9), allDay: false },
+    { title: "Jan komt op bezoek", start: at(0, 14), end: at(0, 16), allDay: false },
+    { title: "Verpleging: Sofie", start: at(0, 19), end: at(0, 20), allDay: false },
+    { title: "De kapster komt", start: at(1, 10, 30), end: at(1, 11, 30), allDay: false },
+    { title: "Bericht: Anna en Tom zijn op reis en komen zaterdag terug.", start: b1, end: e1, allDay: true },
+    { title: "Bericht: Om 15 uur is er koffie met taart.", start: b2, end: e2, allDay: true }
+  ];
+}
+
+// Voorbeeldfoto: een gekleurde cirkel met een initiaal (geen echte foto)
+function voorbeeldFoto(letter, kleur) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${kleur}"/><text x="50" y="66" font-size="48" text-anchor="middle" fill="#fff" font-family="Arial, sans-serif">${letter}</text></svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+// Staat de naam als los woord in de titel? ("Jan" past bij "Jan komt", niet bij "Janssens")
+function bevatNaam(titel, naam) {
+  const esc = naam.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp("(^|[^\\p{L}])" + esc + "([^\\p{L}]|$)", "iu").test(titel);
+}
+
+function fotoVoor(titel) {
+  // Langste naam eerst, zodat "Jan Peeters" voorrang krijgt op "Jan"
+  const namen = Object.keys(photos).sort((a, b) => b.length - a.length);
+  const naam = namen.find(n => bevatNaam(titel, n));
+  return naam ? photos[naam] : null;
+}
+
+// Alle personen met een foto in de titel (max. 2). "Jan" telt niet mee als "Jan Peeters" al gevonden is.
+function fotosVoor(titel) {
+  const namen = Object.keys(photos).sort((a, b) => b.length - a.length);
+  const gekozen = [];
+  for (const n of namen) {
+    if (gekozen.length >= 2) break;
+    if (!bevatNaam(titel, n)) continue;
+    if (gekozen.some(g => bevatNaam(g, n))) continue;
+    gekozen.push(n);
+  }
+  // in de volgorde waarin ze in de titel staan
+  gekozen.sort((a, b) => titel.toLowerCase().indexOf(a.toLowerCase()) - titel.toLowerCase().indexOf(b.toLowerCase()));
+  return gekozen.map(n => photos[n]);
+}
+
+function parse(list) {
+  return (list || []).map(e => ({ title: String(e.title || "").trim(), start: new Date(e.start), end: new Date(e.end), allDay: !!e.allDay }))
+                     .filter(e => e.title && !isNaN(e.start) && !isNaN(e.end));
+}
+
+function bewaar(json) { try { localStorage.setItem("agendakader-data", JSON.stringify(json)); } catch (_) {} }
+function laadBewaard() { try { return JSON.parse(localStorage.getItem("agendakader-data") || "null"); } catch (_) { return null; } }
+
+function gebruik(json) {
+  // Werkt met het nieuwe formaat {events, photos} en met een oude bewaarde lijst
+  const lijst = Array.isArray(json) ? json : json.events;
+  events = parse(lijst);
+  photos = (!Array.isArray(json) && json.photos) || {};
+}
+
+async function haalGegevens() {
+  if (!CONFIG.DATA_URL || params.get("demo")) {
+    events = parse(voorbeeldGegevens());
+    photos = { "Jan": voorbeeldFoto("J", "#7a9e8e") };
+    return;
+  }
+  try {
+    const r = await fetch(CONFIG.DATA_URL, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const json = await r.json();
+    gebruik(json);
+    bewaar(json);
+  } catch (err) {
+    // Geen internet of fout: toon de laatst gekende gegevens
+    const oud = laadBewaard();
+    if (oud) gebruik(oud);
+  }
+}
+
+function dagdeel(h) {
+  if (h >= CONFIG.NACHT || h < CONFIG.OCHTEND) return "nacht";
+  if (h < CONFIG.MIDDAG) return "ochtend";
+  if (h < CONFIG.AVOND) return "middag";
+  return "avond";
+}
+
+function uur(d) {
+  const m = d.getMinutes();
+  return "om " + d.getHours() + (m ? "." + String(m).padStart(2, "0") : "") + " uur";
+}
+
+function opDag(e, dagStart) {
+  const dagEind = startVanDag(dagStart, 1);
+  return e.start < dagEind && e.end > dagStart;
+}
+
+function render() {
+  const n = nu();
+  const deel = dagdeel(n.getHours());
+  const day = document.getElementById("day");
+  const night = document.getElementById("night");
+
+  if (deel === "nacht" && CONFIG.TOON_NACHTSCHERM) {
+    day.classList.add("hidden"); night.classList.remove("hidden");
+    document.getElementById("nightBig").textContent = CONFIG.NACHT_GROOT;
+    document.getElementById("nightSmall").textContent = CONFIG.NACHT_KLEIN;
+    return;
+  }
+  night.classList.add("hidden"); day.classList.remove("hidden");
+
+  document.getElementById("weekday").textContent = DAGEN[n.getDay()];
+  const partEl = document.getElementById("part");
+  partEl.textContent = CONFIG.TOON_DAGDEEL ? deel : "";
+  partEl.classList.toggle("hidden", !CONFIG.TOON_DAGDEEL);
+  const dateEl = document.getElementById("date");
+  dateEl.textContent = CONFIG.TOON_DATUM ? n.getDate() + " " + MAANDEN[n.getMonth()] : "";
+
+  const vandaag = startVanDag(n), morgen = startVanDag(n, 1);
+  const isBericht = e => e.title.toLowerCase().startsWith(CONFIG.BERICHT_PREFIX.toLowerCase());
+
+  // Berichten die nu gelden (max. MAX_BERICHTEN), het langst lopende eerst
+  const berichten = events.filter(e => isBericht(e) && e.start <= n && e.end > n).sort((a, b) => a.start - b.start).slice(-CONFIG.MAX_BERICHTEN);
+  const teksten = berichten.map(e => e.title.slice(CONFIG.BERICHT_PREFIX.length).trim()).filter(Boolean);
+  // Verjaardagen: op de dag zelf altijd (boven het gewone bericht), de dag ervoor alleen als er geen ander bericht is
+  const isVerj = e => e.title.toLowerCase().startsWith(CONFIG.VERJAARDAG_PREFIX.toLowerCase());
+  const jarigVandaag = jarigen(events.filter(e => isVerj(e) && opDag(e, vandaag)));
+  const jarigMorgen = jarigen(events.filter(e => isVerj(e) && opDag(e, morgen) && !opDag(e, vandaag)));
+  const lijnen = [];
+  if (jarigVandaag.length) lijnen.push({ taart: true, fotos: jarigVandaag.map(p => p.foto).filter(Boolean), tekst: verjaardagZin(jarigVandaag, true) });
+  teksten.forEach(tekst => lijnen.push({ taart: false, tekst }));
+  if (!lijnen.length && jarigMorgen.length) lijnen.push({ taart: true, fotos: jarigMorgen.map(p => p.foto).filter(Boolean), tekst: verjaardagZin(jarigMorgen, false) });
+  if (!lijnen.length && CONFIG.STANDAARD_BERICHT) lijnen.push({ taart: false, tekst: CONFIG.STANDAARD_BERICHT });
+  const msg = document.getElementById("message");
+  msg.innerHTML = "";
+  msg.classList.toggle("bolletjes", lijnen.filter(l => !l.taart).length > 1);
+  lijnen.forEach(l => {
+    const d = document.createElement("div"); d.className = "msgline" + (l.taart ? "" : " gewoon");
+    (l.fotos || []).slice(0, 3).forEach(src => { const img = document.createElement("img"); img.className = "photo"; img.src = src; img.alt = ""; d.append(img); });
+    const t = document.createElement("span");
+    if (l.taart) { const c = document.createElement("span"); c.className = "cake"; c.textContent = "\u{1F382}"; t.append(c); }
+    t.append(document.createTextNode(l.tekst));
+    d.append(t);
+    msg.append(d);
+  });
+
+  // Afspraken: vandaag (nog niet voorbij) en morgen
+  const isZorg = e => e.title.toLowerCase().startsWith(CONFIG.VERPLEGING_PREFIX.toLowerCase());
+  // Staand scherm: thuisverpleging gewoon tussen de afspraken (met groen kruis); liggend: apart vak links onderaan
+  const staand = window.matchMedia("(orientation: portrait)").matches;
+  toonZorg(staand ? [] : events.filter(e => isZorg(e) && opDag(e, vandaag)).sort((a, b) => a.start - b.start), n);
+  const gewoon = events.filter(e => !isBericht(e) && !isVerj(e) && (staand ? !(isZorg(e) && !opDag(e, vandaag)) : !isZorg(e))).sort((a, b) => a.start - b.start);
+  const vandaagAlles = gewoon.filter(e => opDag(e, vandaag));
+  const komend = vandaagAlles.filter(e => e.end > n).slice(0, CONFIG.MAX_VANDAAG);
+  const plaats = CONFIG.MAX_VANDAAG - komend.length;
+  const voorbij = plaats > 0 ? vandaagAlles.filter(e => e.end <= n).slice(-plaats) : [];
+  const morgenLijst = gewoon.filter(e => opDag(e, morgen) && !opDag(e, vandaag)).slice(0, CONFIG.MAX_MORGEN);
+
+  const items = document.getElementById("items");
+  items.innerHTML = "";
+  const voegToe = (label, e, klasse) => {
+    const row = document.createElement("div"); row.className = "item " + klasse;
+    const zorg = isZorg(e);
+    const fotos = zorg ? [] : fotosVoor(e.title);
+    if (zorg) { const c = document.createElement("div"); c.className = "photo cross"; c.innerHTML = KRUIS; row.append(c); }
+    else if (fotos.length === 1) { const img = document.createElement("img"); img.className = "photo"; img.src = fotos[0]; img.alt = ""; row.append(img); }
+    else if (fotos.length === 2) {
+      // twee foto's een beetje over elkaar, samen zo groot als één foto
+      const duo = document.createElement("div"); duo.className = "photo duo";
+      fotos.forEach(src => { const img = document.createElement("img"); img.src = src; img.alt = ""; duo.append(img); });
+      row.append(duo);
+    }
+    const tekst = document.createElement("div"); tekst.className = "itemtext";
+    const meta = document.createElement("div"); meta.className = "meta";
+    const w = document.createElement("span"); w.className = "when " + klasse; w.textContent = label;
+    meta.append(w);
+    if (CONFIG.TOON_UUR && !e.allDay) { const tm = document.createElement("span"); tm.className = "time"; tm.textContent = uur(e.start); meta.append(tm); }
+    const t = document.createElement("div"); t.className = "title"; t.textContent = zorg ? zorgTitel(e, klasse, n) : e.title;
+    tekst.append(meta, t);
+    row.append(tekst);
+    items.append(row);
+  };
+  voorbij.forEach(e => voegToe(isZorg(e) ? "Thuisverpleging \u2713" : "Geweest \u2713", e, "past"));
+  komend.forEach(e => voegToe("Vandaag", e, "today"));
+  morgenLijst.forEach(e => voegToe("Morgen", e, "tomorrow"));
+  const eersteMorgen = items.querySelector(".item.tomorrow");
+  if (eersteMorgen) eersteMorgen.classList.add("first-tomorrow");
+  // Heeft minstens één afspraak een foto? Dan schuiven de andere mee in, zodat de teksten onder elkaar staan.
+  if (items.querySelector(".photo")) {
+    items.querySelectorAll(".item").forEach(row => {
+      if (!row.querySelector(".photo")) { const s = document.createElement("div"); s.className = "photo spacer"; row.prepend(s); }
+    });
+  }
+  items.classList.toggle("hidden", items.children.length === 0);
+  pasAan(day, items);
+}
+
+// "Verjaardag: Jan (1967)" → { naam: "Jan", leeftijd: 59 }; zonder jaartal geen leeftijd
+function jarigen(lijst) {
+  return lijst.map(e => {
+    let rest = e.title.slice(CONFIG.VERJAARDAG_PREFIX.length).replace(/^[\s:\-–]+/, "").trim();
+    const m = rest.match(/\(?\s*(\d{4})\s*\)?\s*$/);
+    let leeftijd = null;
+    if (m) { rest = rest.slice(0, m.index).trim(); const j = parseInt(m[1], 10); const l = e.start.getFullYear() - j; if (l > 0 && l < 120) leeftijd = l; }
+    return { naam: rest, leeftijd, foto: fotoVoor(rest) };
+  }).filter(p => p.naam);
+}
+
+function samen(delen) { return delen.length === 1 ? delen[0] : delen.slice(0, -1).join(", ") + " en " + delen[delen.length - 1]; }
+
+// "Jan wordt vandaag 59!", "Jan is vandaag jarig!", "Lisa (4) en Tom (2) zijn vandaag jarig!",
+// "Morgen wordt Jan 59.", "Morgen is Jan jarig."
+function verjaardagZin(p, vandaag) {
+  if (p.length === 1) {
+    const { naam, leeftijd } = p[0];
+    const mv = / en |&/.test(naam);   // "Lisa en Tom" → meervoud
+    const wordt = mv ? "worden" : "wordt", is = mv ? "zijn" : "is";
+    if (vandaag) return leeftijd ? naam + " " + wordt + " vandaag " + leeftijd + "!" : naam + " " + is + " vandaag jarig!";
+    return leeftijd ? "Morgen " + wordt + " " + naam + " " + leeftijd + "." : "Morgen " + is + " " + naam + " jarig.";
+  }
+  const namen = samen(p.map(x => x.leeftijd ? x.naam + " (" + x.leeftijd + ")" : x.naam));
+  return vandaag ? namen + " zijn vandaag jarig!" : "Morgen zijn " + namen + " jarig.";
+}
+
+const KRUIS = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M38 12h24a4 4 0 0 1 4 4v22h22a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H66v22a4 4 0 0 1-4 4H38a4 4 0 0 1-4-4V62H12a4 4 0 0 1-4-4V42a4 4 0 0 1 4-4h22V16a4 4 0 0 1 4-4z"/></svg>';
+// "Verpleging: Sofie" → "Sofie komt" / "Sofie is al geweest" (zonder naam: "Thuisverpleging ...")
+function zorgTitel(e, klasse, n) {
+  const naam = e.title.slice(CONFIG.VERPLEGING_PREFIX.length).replace(/^[\s:\-–]+/, "").trim();
+  if (klasse === "past") return naam ? naam + " is al geweest" : "Is al geweest";
+  return naam ? naam + " komt" : "Thuisverpleging";
+}
+
+// Thuisverpleging: de eerstvolgende van vandaag, of "is al geweest" als alle bezoeken voorbij zijn
+function toonZorg(lijst, n) {
+  const box = document.getElementById("care");
+  box.innerHTML = ""; box.className = "care";
+  if (!lijst.length) { box.classList.add("hidden"); return; }
+  const komend = lijst.find(e => e.end > n);
+  const e = komend || lijst[lijst.length - 1];
+  const rest = e.title.slice(CONFIG.VERPLEGING_PREFIX.length).replace(/^[\s:\-–]+/, "").trim();
+  const naam = rest || "";
+  let tekst;
+  if (!komend) { tekst = (naam ? naam + " is" : "Is") + " vandaag al geweest"; box.classList.add("done"); }
+  else if (e.start <= n) tekst = (naam ? naam + " is" : "Is") + " er nu";
+  else if (e.allDay) tekst = (naam ? naam + " komt" : "Komt") + " vandaag";
+  else tekst = (naam ? naam + " komt " : "Komt ") + uur(e.start);
+  // Vast icoon: een eenvoudig groen kruis (geen foto)
+  const ico = document.createElement("div"); ico.className = "care-icon";
+  ico.innerHTML = KRUIS;
+  box.append(ico);
+  const t = document.createElement("div");
+  const l = document.createElement("div"); l.className = "care-label"; l.textContent = komend ? "Thuisverpleging" : "Thuisverpleging \u2713";
+  const x = document.createElement("div"); x.className = "care-text"; x.textContent = tekst;
+  t.append(l, x); box.append(t);
+}
+
+// Past niet alles op het scherm? Dan alles stapsgewijs kleiner maken (tot 70%).
+// Past het dan nog niet, dan valt de laatste afspraak weg (meestal die van morgen).
+function pasAan(day, items) {
+  const past = () => day.scrollHeight <= day.clientHeight + 1 && day.scrollWidth <= day.clientWidth + 1;
+  const root = document.documentElement.style;
+  let s = 1;
+  root.setProperty("--s", s);
+  // Lange dagnamen ("Donderdag") alleen zelf kleiner maken tot ze in hun kolom passen
+  const wd = document.getElementById("weekday");
+  let w = 1;
+  root.setProperty("--w", w);
+  while (wd.scrollWidth > wd.clientWidth + 1 && w > 0.6) { w = Math.round((w - 0.03) * 100) / 100; root.setProperty("--w", w); }
+  while (!past() && s > 0.7) { s = Math.round((s - 0.05) * 100) / 100; root.setProperty("--s", s); }
+  while (!past() && items.querySelector(".item.past")) items.querySelector(".item.past").remove();
+  while (!past() && items.children.length > 1) items.lastElementChild.remove();
+}
+
+// Muisaanwijzer: zichtbaar bij bewegen, weg na 3 seconden stilstand (op het kader dus nooit zichtbaar)
+let muisTimer = null;
+function muisBeweegt() {
+  document.body.classList.remove("stil");
+  clearTimeout(muisTimer);
+  muisTimer = setTimeout(() => document.body.classList.add("stil"), 3000);
+}
+["mousemove", "mousedown", "touchstart"].forEach(ev => document.addEventListener(ev, muisBeweegt, { passive: true }));
+document.body.classList.add("stil");
+
+// Scherm gedraaid? Meteen de juiste indeling tonen
+window.matchMedia("(orientation: portrait)").addEventListener("change", () => render());
+
+(async function start() {
+  await haalGegevens();
+  render();
+  setInterval(render, 30 * 1000);
+  setInterval(async () => { await haalGegevens(); render(); }, CONFIG.GEGEVENS_ELKE_MIN * 60 * 1000);
+  setTimeout(() => location.reload(), CONFIG.HERLAAD_PAGINA_ELKE_UUR * 3600 * 1000);
+})();
+</script>
+</body>
+</html>
