@@ -156,6 +156,16 @@ Veel verjaardagen tegelijk invoeren gaat het snelst met een .ics-bestand: in Goo
 
 Het scherm haalt om de 5 minuten nieuwe gegevens op en herlaadt om de 6 uur de hele pagina. Een aanpassing aan je `index.html` komt dus vanzelf op het kader. Wil je het meteen zien, herstart het kader.
 
+### Diavoorstelling, weer en menu
+
+Op rustige momenten (tussen `DIA_VAN_UUR` en `DIA_TOT_UUR`, en niet binnen 2 uur voor of 30 minuten na een afspraak met een uur) toont het scherm een diavoorstelling in plaats van het dagoverzicht. Onder elke foto staan altijd de dag, de datum, het uur en het weer. Berichten en verjaardagen blijven er ook zichtbaar.
+
+- **Foto's**: zet ze in een aparte Drive-map en vul het ID in bij `DIA_MAP_ID` in het script. Het script geeft er maximaal 12 door en verkleint grote foto's.
+- **Weer**: komt van Open-Meteo voor de plaats in `WEER_LAT` en `WEER_LON`. Het staat ook klein onder de datum op het dagoverzicht.
+- **Menu**: het script zoekt op de pagina van het rusthuis (`MENU_PAGINA`) naar de menuafbeelding van de huidige week (bestandsnaam met `week-NN`). Vindt het niets, dan blijft het menu weg. Een agenda-afspraak `Menu: soep, kip, pudding` (hele dag) gaat altijd voor en verschijnt als tekst.
+
+Alle tijden en duren staan bovenaan `index.html` in `CONFIG`. Na een wijziging in `Code.gs` moet je in Apps Script een nieuwe versie van de implementatie maken (de oude `/exec`-link blijft dan werken).
+
 ## Problemen oplossen
 
 | Probleem | Oplossing |
