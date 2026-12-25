@@ -189,6 +189,8 @@ const CONFIG = {
   WEER_LON: 4.08,
   WEER_OP_DAGSCHERM: true,   // weer ook klein onder de datum op het dagoverzicht
 
+  MODUS: "auto",             // auto, agenda (nooit foto's) of foto (altijd foto's)
+
   // Diavoorstelling: foto's uit de dia-map, wanneer er geen afspraak in de buurt is
   DIA_AAN: true,
   DIA_VAN_UUR: 8,            // niet voor dit uur...
@@ -208,6 +210,49 @@ const CONFIG = {
   HERLAAD_PAGINA_ELKE_UUR: 6    // pagina volledig herladen (nieuwe versie ophalen)
 };
 /* ===================================================================== */
+
+// Instellingen uit de Google Sheet gaan voor op CONFIG. Enkel deze namen, en enkel geldige waarden;
+// al de rest wordt genegeerd, zodat een tikfout in de Sheet het scherm niet kan breken.
+const STANDAARD = Object.assign({}, CONFIG);
+const VANOP_AFSTAND = {
+  MODUS: ["auto", "agenda", "foto"],
+  DIA_VAN_UUR: [0, 24], DIA_TOT_UUR: [0, 24], DIA_VOOR_MIN: [0, 1440], DIA_NA_MIN: [0, 1440],
+  DIA_SECONDEN: [5, 3600], DIA_MENU_SECONDEN: [5, 3600], DIA_MENU_ELKE: [1, 100],
+  WEER_AAN: "janee", TOON_NACHTSCHERM: "janee", NACHT: [0, 24], OCHTEND: [0, 24],
+  STANDAARD_BERICHT: "tekst"
+};
+
+function geldigeWaarde(soort, ruw) {
+  const t = String(ruw === null || ruw === undefined ? "" : ruw).trim();
+  if (soort === "tekst") return t.slice(0, 200);
+  if (soort === "janee") return /^(ja|true)$/i.test(t) ? true : /^(nee|false)$/i.test(t) ? false : undefined;
+  if (typeof soort[0] === "string") return soort.includes(t.toLowerCase()) ? t.toLowerCase() : undefined;
+  return /^\d+$/.test(t) && +t >= soort[0] && +t <= soort[1] ? +t : undefined;
+}
+
+function pasInstellingenToe(inst) {
+  Object.keys(VANOP_AFSTAND).forEach(k => {
+    const w = inst && k in inst ? geldigeWaarde(VANOP_AFSTAND[k], inst[k]) : undefined;
+    CONFIG[k] = w === undefined ? STANDAARD[k] : w;
+  });
+}
+
+// HERLAAD in de Sheet gewijzigd sinds deze pagina geladen is? Dan herladen.
+let herlaadWaarde = null;
+function controleerHerlaad(inst) {
+  if (!inst || inst.HERLAAD === undefined) return;
+  const w = String(inst.HERLAAD);
+  if (herlaadWaarde !== null && w !== herlaadWaarde) location.reload();
+  herlaadWaarde = w;
+}
+
+// Draait de pagina op het kader (in een app, of met ?kader=1 in het adres), dan meldt ze haar toestand aan het script
+function statusVraag() {
+  const ua = navigator.userAgent;
+  if (!/; wv\)/.test(ua) && !params.get("kader")) return "";
+  const versie = (ua.match(/Chrome\/(\d+)/) || [])[1] || "onbekend";
+  return "kader=1&scherm=" + innerWidth + "x" + innerHeight + "&browser=" + versie + "&toont=" + (DIA.aan ? "fotos" : "agenda");
+}
 
 const DAGEN = ["Zondag","Maandag","Dinsdag","Woensdag","Donderdag","Vrijdag","Zaterdag"];
 const MAANDEN = ["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"];
@@ -284,6 +329,7 @@ function gebruik(json) {
   const lijst = Array.isArray(json) ? json : json.events;
   events = parse(lijst);
   photos = (!Array.isArray(json) && json.photos) || {};
+  pasInstellingenToe(json.instellingen);
 }
 
 async function haalGegevens() {
@@ -295,11 +341,12 @@ async function haalGegevens() {
     return;
   }
   try {
-    const r = await fetch(CONFIG.DATA_URL, { cache: "no-store" });
+    const r = await fetch(statusVraag() ? dataAdres(statusVraag()) : CONFIG.DATA_URL, { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     const json = await r.json();
     gebruik(json);
     bewaar(json);
+    controleerHerlaad(json.instellingen);
   } catch (err) {
     // Geen internet of fout: toon de laatst gekende gegevens
     const oud = laadBewaard();
@@ -560,7 +607,7 @@ async function haalWeer() {
 }
 
 // Weer ouder dan 3 uur tonen we niet meer
-function weerActueel() { return weer && Date.now() - weer.tijd < 3 * 3600 * 1000 ? weer : null; }
+function weerActueel() { return CONFIG.WEER_AAN && weer && Date.now() - weer.tijd < 3 * 3600 * 1000 ? weer : null; }
 
 // "☁ 6° bewolkt"  +  "Vandaag 3° tot 7°, 40% kans op regen"
 function weerRegels() {
@@ -602,7 +649,8 @@ function menuTekstVandaag(n) {
 
 // Diavoorstelling tonen als het binnen de uren valt en er geen afspraak in de buurt is
 function diaActief(n) {
-  if (!CONFIG.DIA_AAN || !DIA.slides.length) return false;
+  if (!CONFIG.DIA_AAN || !DIA.slides.length || CONFIG.MODUS === "agenda") return false;
+  if (CONFIG.MODUS === "foto") return true;
   const h = n.getHours();
   if (h < CONFIG.DIA_VAN_UUR || h >= CONFIG.DIA_TOT_UUR) return false;
   const voor = CONFIG.DIA_VOOR_MIN * 60000, na = CONFIG.DIA_NA_MIN * 60000;

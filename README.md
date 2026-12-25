@@ -166,6 +166,15 @@ Op rustige momenten (tussen `DIA_VAN_UUR` en `DIA_TOT_UUR`, en niet binnen 2 uur
 
 Alle tijden en duren staan bovenaan `index.html` in `CONFIG`. Na een wijziging in `Code.gs` moet je in Apps Script een nieuwe versie van de implementatie maken (de oude `/exec`-link blijft dan werken).
 
+### Instellingen vanop afstand
+
+Voer in Apps Script één keer `maakInstellingen` uit. Dat maakt de Google Sheet *Agendakader instellingen* in je Drive; het adres staat in het logboek. Wat je daar wijzigt, neemt het kader binnen ongeveer 5 minuten over, waar je ook bent.
+
+- **Instellingen**: modus, uren en duur van de foto's, weer, nachtscherm en standaardbericht. Een ongeldige waarde wordt genegeerd. Verhoog `HERLAAD` om de pagina opnieuw te laden.
+- **Status**: wanneer het kader zich het laatst meldde. Is dat langer dan een kwartier geleden, dan staat het uit of heeft het geen internet. Herkent de pagina het kader niet, zet dan `kader=1&` vlak na het vraagteken in het adres.
+
+Wifi, het toestel herstarten en de kiosk-app zelf kun je hiermee niet regelen.
+
 ## Problemen oplossen
 
 | Probleem | Oplossing |

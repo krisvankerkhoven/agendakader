@@ -33,6 +33,8 @@ function doGet(e) {
     return json({ slides: dia(), menu: menu(), generated: new Date().toISOString() });
   }
 
+  if (e && e.parameter && e.parameter.kader === '1') meldStatus(e.parameter);
+
   const agenda = CalendarApp.getCalendarById(AGENDA_ID);
   if (!agenda) {
     return json({ error: 'Agenda niet gevonden. Controleer AGENDA_ID.' });
@@ -55,7 +57,68 @@ function doGet(e) {
 
   const photos = fotosVoor(events.map(function (e) { return e.title; }));
 
-  return json({ events: events, photos: photos, generated: nu.toISOString() });
+  return json({ events: events, photos: photos, instellingen: leesInstellingen(), generated: nu.toISOString() });
+}
+
+// ===== Instellingen vanop afstand (Google Sheet) =====
+
+// De instellingen die in de Sheet komen: [naam, beginwaarde, uitleg]. De pagina controleert zelf de waarden.
+const INSTELLINGEN = [
+  ['MODUS', 'auto', 'auto = foto\'s op rustige momenten, agenda = altijd de agenda, foto = altijd foto\'s'],
+  ['HERLAAD', 1, 'Verhoog dit getal om de pagina op het kader opnieuw te laden (binnen 5 minuten)'],
+  ['DIA_VAN_UUR', 8, 'Foto\'s vanaf dit uur (0 tot 24)'],
+  ['DIA_TOT_UUR', 20, 'Foto\'s tot dit uur (0 tot 24)'],
+  ['DIA_VOOR_MIN', 120, 'Agenda tonen vanaf zoveel minuten voor een afspraak'],
+  ['DIA_NA_MIN', 30, 'Agenda tonen tot zoveel minuten na een afspraak'],
+  ['DIA_SECONDEN', 20, 'Hoelang elke foto blijft staan (minstens 5 seconden)'],
+  ['DIA_MENU_SECONDEN', 30, 'Hoelang het menu blijft staan (minstens 5 seconden)'],
+  ['DIA_MENU_ELKE', 6, 'Na hoeveel foto\'s het menu terugkomt'],
+  ['WEER_AAN', 'ja', 'Weer tonen: ja of nee'],
+  ['TOON_NACHTSCHERM', 'nee', 'Donker nachtscherm tonen: ja of nee'],
+  ['NACHT', 22, 'Nachtscherm vanaf dit uur'],
+  ['OCHTEND', 7, 'Nachtscherm tot dit uur'],
+  ['STANDAARD_BERICHT', '', 'Tekst onderaan als er geen bericht in de agenda staat']
+];
+
+// Eén keer uitvoeren: maakt de Sheet in je Drive en onthoudt welke het is. Het adres staat in het logboek.
+function maakInstellingen() {
+  const props = PropertiesService.getScriptProperties();
+  const bestaand = props.getProperty('INSTELLINGEN_ID');
+  if (bestaand) { Logger.log('Bestaat al: ' + SpreadsheetApp.openById(bestaand).getUrl()); return; }
+  const ss = SpreadsheetApp.create('Agendakader instellingen');
+  const blad = ss.getSheets()[0].setName('Instellingen');
+  const rijen = [['Instelling', 'Waarde', 'Uitleg']].concat(INSTELLINGEN);
+  blad.getRange(1, 1, rijen.length, 3).setValues(rijen);
+  blad.getRange(1, 1, 1, 3).setFontWeight('bold');
+  blad.setFrozenRows(1);
+  blad.autoResizeColumns(1, 3);
+  ss.insertSheet('Status').getRange(1, 1, 4, 2).setValues([
+    ['Laatste contact met het kader', 'nog geen'], ['Schermgrootte', ''], ['Browserversie', ''], ['Toont nu', '']]);
+  props.setProperty('INSTELLINGEN_ID', ss.getId());
+  Logger.log('Sheet gemaakt: ' + ss.getUrl());
+}
+
+// { MODUS: 'auto', ... } of null als er geen Sheet is; een fout hier mag de agenda nooit tegenhouden
+function leesInstellingen() {
+  try {
+    const id = PropertiesService.getScriptProperties().getProperty('INSTELLINGEN_ID');
+    if (!id) return null;
+    const uit = {};
+    SpreadsheetApp.openById(id).getSheetByName('Instellingen').getDataRange().getValues().slice(1)
+      .forEach(function (r) { if (r[0]) uit[String(r[0]).trim()] = r[1]; });
+    return uit;
+  } catch (err) { Logger.log('Instellingen niet gelezen: ' + err); return null; }
+}
+
+// Het kader meldt zich bij elke ophaalbeurt. Alleen eenvoudige tekens, zodat niemand een formule in de Sheet kan zetten.
+function meldStatus(p) {
+  try {
+    const id = PropertiesService.getScriptProperties().getProperty('INSTELLINGEN_ID');
+    if (!id) return;
+    const schoon = function (t) { return String(t || '').replace(/[^A-Za-z0-9 .]/g, '').slice(0, 40); };
+    SpreadsheetApp.openById(id).getSheetByName('Status').getRange(1, 2, 4, 1).setValues([
+      [new Date()], [schoon(p.scherm)], [schoon(p.browser)], [schoon(p.toont)]]);
+  } catch (err) { Logger.log('Status niet bewaard: ' + err); }
 }
 
 // Foto's voor de diavoorstelling: maximaal MAX_DIA_FOTOS, op bestandsnaam gesorteerd
@@ -163,6 +226,7 @@ function test() {
   const dia1 = doGet({ parameter: { dia: '1' } }).getContent();
   const d = JSON.parse(dia1);
   Logger.log('Diavoorstelling: ' + d.slides.length + ' foto(\'s), ' + Math.round(dia1.length / 1024) + ' KB, menu: ' + (d.menu ? d.menu.url : 'geen'));
+  Logger.log('Instellingen: ' + JSON.stringify(leesInstellingen()));
   // Foto's inkorten in het logboek, anders wordt het onleesbaar
   Logger.log(inhoud.replace(/base64,[A-Za-z0-9+\/=]{40,}/g, 'base64,…'));
 }
