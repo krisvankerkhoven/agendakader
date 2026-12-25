@@ -83,6 +83,25 @@
   .item.tomorrow .meta { font-size: calc(4vmin * var(--s)); }
   .item.tomorrow .photo { width: calc(11vmin * var(--s)); height: calc(11vmin * var(--s)); margin: 0 calc(1.5vmin * var(--s)); }
 
+  .weather { font-size: calc(4.6vmin * var(--s)); color: var(--soft); margin-top: 1.5vh; line-height: 1.2; }
+  .weather .wico { margin-right: 1.5vmin; }
+
+  /* Diavoorstelling op rustige momenten: foto groot, daaronder altijd dag, datum, uur en weer */
+  #dia { padding: 0; background: #1d1c1a; color: #f6f1e7; }
+  .dia-stage { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+  .dia-stage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .dia-kop { position: absolute; top: 3vh; left: 0; right: 0; text-align: center; font-size: 4.5vmin; color: #cfc6b4; }
+  .dia-menutekst { font-size: 7vmin; line-height: 1.3; text-align: center; padding: 8vh 8vw; font-weight: 600; }
+  .dia-bar { flex: 0 0 auto; padding: 2vh 4vw; background: #2b2a28; display: flex; justify-content: space-between; align-items: center; gap: 3vw; }
+  .dia-dag { font-size: 6.5vmin; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+  .dia-uur { font-size: 6.5vmin; line-height: 1.1; color: #e8dfcc; margin-top: 0.5vh; white-space: nowrap; }
+  .dia-weer { text-align: right; font-size: 4.6vmin; line-height: 1.2; color: #e8dfcc; }
+  .dia-weer .wico { margin-right: 1.5vmin; }
+  .dia-weer .klein { font-size: 3.6vmin; color: #b9b09f; margin-top: 0.5vh; }
+  .dia-msg { flex: 0 0 auto; background: #2b2a28; border-top: 0.3vmin solid #403e3a; padding: 1.2vh 4vw; font-size: 4.6vmin; line-height: 1.25; color: #e8dfcc; }
+  .dia-msg:empty { display: none; }
+  .dia-msg div + div { margin-top: 0.8vh; }
+
   /* Nacht */
   .night { background: var(--night-bg); color: var(--night-text); justify-content: center; align-items: center; text-align: center; gap: 3vh; }
   .night .big { font-size: 8vmin; }
@@ -110,10 +129,20 @@
     <div id="weekday" class="weekday"></div>
     <div id="part" class="part"></div>
     <div id="date" class="date"></div>
+    <div id="weather" class="weather hidden"></div>
   </div>
   <div id="care" class="care hidden"></div>
   <div id="items" class="items"></div>
   <div id="message" class="message"></div>
+</main>
+
+<main id="dia" class="screen hidden">
+  <div id="diaStage" class="dia-stage"></div>
+  <div id="diaMsg" class="dia-msg"></div>
+  <div class="dia-bar">
+    <div><div id="diaDag" class="dia-dag"></div><div id="diaUur" class="dia-uur"></div></div>
+    <div id="diaWeer" class="dia-weer"></div>
+  </div>
 </main>
 
 <main id="night" class="screen night hidden">
@@ -154,6 +183,24 @@ const CONFIG = {
   MAX_BERICHTEN: 2,             // hoeveel berichten tegelijk onderaan (onder elkaar)
   STANDAARD_BERICHT: "",  // tekst die onderaan staat als er die dag geen bericht is (leeg = niets tonen)
 
+  // Weer van vandaag (Open-Meteo, gratis, zonder sleutel). Standaard: Liedekerke.
+  WEER_AAN: true,
+  WEER_LAT: 50.87,
+  WEER_LON: 4.08,
+  WEER_OP_DAGSCHERM: true,   // weer ook klein onder de datum op het dagoverzicht
+
+  // Diavoorstelling: foto's uit de dia-map, wanneer er geen afspraak in de buurt is
+  DIA_AAN: true,
+  DIA_VAN_UUR: 8,            // niet voor dit uur...
+  DIA_TOT_UUR: 20,           // ...en niet na dit uur (dan blijft het dagoverzicht staan)
+  DIA_VOOR_MIN: 120,         // agenda tonen vanaf zoveel minuten voor een afspraak
+  DIA_NA_MIN: 30,            // en nog zoveel minuten na het einde
+  DIA_SECONDEN: 20,          // hoelang elke foto in beeld blijft
+  DIA_MENU_SECONDEN: 30,     // hoelang het menu in beeld blijft
+  DIA_MENU_ELKE: 6,          // na hoeveel foto's het menu terugkomt
+  DIA_OPNIEUW_MIN: 60,       // foto's en menu opnieuw ophalen na zoveel minuten
+  MENU_PREFIX: "Menu:",      // agenda-titel die hiermee begint = menu van die dag (hele dag), gaat voor op de menu-afbeelding
+
   NACHT_GROOT: "Het is nacht.",
   NACHT_KLEIN: "Je kunt rustig verder slapen.",
 
@@ -185,7 +232,8 @@ function voorbeeldGegevens() {
     { title: "Verpleging: Sofie", start: at(0, 19), end: at(0, 20), allDay: false },
     { title: "De kapster komt", start: at(1, 10, 30), end: at(1, 11, 30), allDay: false },
     { title: "Bericht: Anna en Tom zijn op reis en komen zaterdag terug.", start: b1, end: e1, allDay: true },
-    { title: "Bericht: Om 15 uur is er koffie met taart.", start: b2, end: e2, allDay: true }
+    { title: "Bericht: Om 15 uur is er koffie met taart.", start: b2, end: e2, allDay: true },
+    { title: "Menu: Tomatensoep, kip met rijst en groenten, pudding", start: b2, end: e2, allDay: true }
   ];
 }
 
@@ -242,6 +290,8 @@ async function haalGegevens() {
   if (!CONFIG.DATA_URL || params.get("demo")) {
     events = parse(voorbeeldGegevens());
     photos = { "Jan": voorbeeldFoto("J", "#7a9e8e") };
+    DIA.slides = [["A", "#7a9e8e"], ["B", "#c28a6b"], ["C", "#6d83a8"]].map(x => ({ naam: x[0], src: voorbeeldFoto(x[0], x[1]) }));
+    DIA.laatst = Date.now();
     return;
   }
   try {
@@ -274,6 +324,26 @@ function opDag(e, dagStart) {
   return e.start < dagEind && e.end > dagStart;
 }
 
+const isBericht = e => e.title.toLowerCase().startsWith(CONFIG.BERICHT_PREFIX.toLowerCase());
+const isVerj = e => e.title.toLowerCase().startsWith(CONFIG.VERJAARDAG_PREFIX.toLowerCase());
+const isMenu = e => e.title.toLowerCase().startsWith(CONFIG.MENU_PREFIX.toLowerCase());
+
+// Berichten en verjaardagen die nu gelden, als lijnen { taart, fotos, tekst } (voor onderaan het dagoverzicht en de diavoorstelling)
+function maakLijnen(n, vandaag, morgen) {
+  // Berichten die nu gelden (max. MAX_BERICHTEN), het langst lopende eerst
+  const berichten = events.filter(e => isBericht(e) && e.start <= n && e.end > n).sort((a, b) => a.start - b.start).slice(-CONFIG.MAX_BERICHTEN);
+  const teksten = berichten.map(e => e.title.slice(CONFIG.BERICHT_PREFIX.length).trim()).filter(Boolean);
+  // Verjaardagen: op de dag zelf altijd (boven het gewone bericht), de dag ervoor alleen als er geen ander bericht is
+  const jarigVandaag = jarigen(events.filter(e => isVerj(e) && opDag(e, vandaag)));
+  const jarigMorgen = jarigen(events.filter(e => isVerj(e) && opDag(e, morgen) && !opDag(e, vandaag)));
+  const lijnen = [];
+  if (jarigVandaag.length) lijnen.push({ taart: true, fotos: jarigVandaag.map(p => p.foto).filter(Boolean), tekst: verjaardagZin(jarigVandaag, true) });
+  teksten.forEach(tekst => lijnen.push({ taart: false, tekst }));
+  if (!lijnen.length && jarigMorgen.length) lijnen.push({ taart: true, fotos: jarigMorgen.map(p => p.foto).filter(Boolean), tekst: verjaardagZin(jarigMorgen, false) });
+  if (!lijnen.length && CONFIG.STANDAARD_BERICHT) lijnen.push({ taart: false, tekst: CONFIG.STANDAARD_BERICHT });
+  return lijnen;
+}
+
 function render() {
   const n = nu();
   const deel = dagdeel(n.getHours());
@@ -286,7 +356,12 @@ function render() {
     document.getElementById("nightSmall").textContent = CONFIG.NACHT_KLEIN;
     return;
   }
-  night.classList.add("hidden"); day.classList.remove("hidden");
+  night.classList.add("hidden");
+
+  // Rustig moment? Dan diavoorstelling in plaats van het dagoverzicht
+  if (diaActief(n)) { day.classList.add("hidden"); toonDia(n); return; }
+  stopDia();
+  day.classList.remove("hidden");
 
   document.getElementById("weekday").textContent = DAGEN[n.getDay()];
   const partEl = document.getElementById("part");
@@ -294,22 +369,18 @@ function render() {
   partEl.classList.toggle("hidden", !CONFIG.TOON_DAGDEEL);
   const dateEl = document.getElementById("date");
   dateEl.textContent = CONFIG.TOON_DATUM ? n.getDate() + " " + MAANDEN[n.getMonth()] : "";
+  const weerEl = document.getElementById("weather");
+  const wr = CONFIG.WEER_OP_DAGSCHERM ? weerRegels() : null;
+  weerEl.innerHTML = "";
+  if (wr) {
+    const i = document.createElement("span"); i.className = "wico"; i.textContent = wr.ico;
+    weerEl.append(i, document.createTextNode(wr.kort));
+    const b = document.createElement("div"); b.textContent = wr.lang; weerEl.append(b);
+  }
+  weerEl.classList.toggle("hidden", !wr);
 
   const vandaag = startVanDag(n), morgen = startVanDag(n, 1);
-  const isBericht = e => e.title.toLowerCase().startsWith(CONFIG.BERICHT_PREFIX.toLowerCase());
-
-  // Berichten die nu gelden (max. MAX_BERICHTEN), het langst lopende eerst
-  const berichten = events.filter(e => isBericht(e) && e.start <= n && e.end > n).sort((a, b) => a.start - b.start).slice(-CONFIG.MAX_BERICHTEN);
-  const teksten = berichten.map(e => e.title.slice(CONFIG.BERICHT_PREFIX.length).trim()).filter(Boolean);
-  // Verjaardagen: op de dag zelf altijd (boven het gewone bericht), de dag ervoor alleen als er geen ander bericht is
-  const isVerj = e => e.title.toLowerCase().startsWith(CONFIG.VERJAARDAG_PREFIX.toLowerCase());
-  const jarigVandaag = jarigen(events.filter(e => isVerj(e) && opDag(e, vandaag)));
-  const jarigMorgen = jarigen(events.filter(e => isVerj(e) && opDag(e, morgen) && !opDag(e, vandaag)));
-  const lijnen = [];
-  if (jarigVandaag.length) lijnen.push({ taart: true, fotos: jarigVandaag.map(p => p.foto).filter(Boolean), tekst: verjaardagZin(jarigVandaag, true) });
-  teksten.forEach(tekst => lijnen.push({ taart: false, tekst }));
-  if (!lijnen.length && jarigMorgen.length) lijnen.push({ taart: true, fotos: jarigMorgen.map(p => p.foto).filter(Boolean), tekst: verjaardagZin(jarigMorgen, false) });
-  if (!lijnen.length && CONFIG.STANDAARD_BERICHT) lijnen.push({ taart: false, tekst: CONFIG.STANDAARD_BERICHT });
+  const lijnen = maakLijnen(n, vandaag, morgen);
   const msg = document.getElementById("message");
   msg.innerHTML = "";
   msg.classList.toggle("bolletjes", lijnen.filter(l => !l.taart).length > 1);
@@ -328,7 +399,7 @@ function render() {
   // Staand scherm: thuisverpleging gewoon tussen de afspraken (met groen kruis); liggend: apart vak links onderaan
   const staand = window.matchMedia("(orientation: portrait)").matches;
   toonZorg(staand ? [] : events.filter(e => isZorg(e) && opDag(e, vandaag)).sort((a, b) => a.start - b.start), n);
-  const gewoon = events.filter(e => !isBericht(e) && !isVerj(e) && (staand ? !(isZorg(e) && !opDag(e, vandaag)) : !isZorg(e))).sort((a, b) => a.start - b.start);
+  const gewoon = events.filter(e => !isBericht(e) && !isVerj(e) && !isMenu(e) && (staand ? !(isZorg(e) && !opDag(e, vandaag)) : !isZorg(e))).sort((a, b) => a.start - b.start);
   const vandaagAlles = gewoon.filter(e => opDag(e, vandaag));
   const komend = vandaagAlles.filter(e => e.end > n).slice(0, CONFIG.MAX_VANDAAG);
   const plaats = CONFIG.MAX_VANDAAG - komend.length;
@@ -450,6 +521,163 @@ function pasAan(day, items) {
   while (!past() && items.children.length > 1) items.lastElementChild.remove();
 }
 
+// ===== Weer van vandaag (Open-Meteo) =====
+let weer = null;   // { nu, code, min, max, regen, tijd }
+
+// WMO-weercode → [symbool, tekst]
+function weerBeschrijving(code) {
+  if (code === 0) return ["\u2600", "zonnig"];
+  if (code === 1) return ["\u2600", "overwegend zonnig"];
+  if (code === 2) return ["\u26C5", "half bewolkt"];
+  if (code === 3) return ["\u2601", "bewolkt"];
+  if (code === 45 || code === 48) return ["\u{1F32B}", "mistig"];
+  if (code >= 51 && code <= 57) return ["\u{1F327}", "motregen"];
+  if (code >= 61 && code <= 67) return ["\u{1F327}", "regen"];
+  if (code >= 71 && code <= 77) return ["\u2744", "sneeuw"];
+  if (code >= 80 && code <= 82) return ["\u{1F327}", "buien"];
+  if (code === 85 || code === 86) return ["\u2744", "sneeuwbuien"];
+  if (code >= 95) return ["\u26C8", "onweer"];
+  return ["", ""];
+}
+
+async function haalWeer() {
+  if (!CONFIG.WEER_AAN) return;
+  try {
+    const url = "https://api.open-meteo.com/v1/forecast?latitude=" + CONFIG.WEER_LAT + "&longitude=" + CONFIG.WEER_LON +
+      "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+      "&timezone=Europe%2FBrussels&forecast_days=1";
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    weer = {
+      nu: Math.round(j.current.temperature_2m), code: j.current.weather_code,
+      min: Math.round(j.daily.temperature_2m_min[0]), max: Math.round(j.daily.temperature_2m_max[0]),
+      regen: j.daily.precipitation_probability_max ? j.daily.precipitation_probability_max[0] : null,
+      tijd: Date.now()
+    };
+    render();
+  } catch (_) { /* geen weer: gewoon niets tonen */ }
+}
+
+// Weer ouder dan 3 uur tonen we niet meer
+function weerActueel() { return weer && Date.now() - weer.tijd < 3 * 3600 * 1000 ? weer : null; }
+
+// "☁ 6° bewolkt"  +  "Vandaag 3° tot 7°, 40% kans op regen"
+function weerRegels() {
+  const w = weerActueel();
+  if (!w) return null;
+  const [ico, tekst] = weerBeschrijving(w.code);
+  const kort = w.nu + "\u00B0" + (tekst ? " " + tekst : "");
+  let lang = "Vandaag " + w.min + "\u00B0 tot " + w.max + "\u00B0";
+  if (w.regen !== null && w.regen >= 30) lang += ", " + w.regen + "% kans op regen";
+  return { ico, kort, lang };
+}
+
+// ===== Diavoorstelling =====
+const DIA = { slides: [], menu: null, laatst: 0, bezig: false, aan: false, index: -1, timer: null };
+
+function dataAdres(extra) { return CONFIG.DATA_URL + (CONFIG.DATA_URL.indexOf("?") >= 0 ? "&" : "?") + extra; }
+
+async function haalDia() {
+  if (!CONFIG.DIA_AAN || !CONFIG.DATA_URL || params.get("demo") || DIA.bezig) return;
+  if (DIA.laatst && Date.now() - DIA.laatst < CONFIG.DIA_OPNIEUW_MIN * 60 * 1000) return;
+  DIA.bezig = true;
+  try {
+    const r = await fetch(dataAdres("dia=1"), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    DIA.slides = (j.slides || []).filter(x => x && x.src);
+    DIA.menu = j.menu && j.menu.url ? j.menu : null;
+    DIA.laatst = Date.now();
+    render();
+  } catch (_) { /* mislukt: oude foto's blijven staan, over 5 minuten opnieuw */ }
+  DIA.bezig = false;
+}
+
+// Menu van vandaag als agenda-afspraak ("Menu: soep, kip, pudding") gaat voor op de afbeelding
+function menuTekstVandaag(n) {
+  const e = events.find(x => isMenu(x) && opDag(x, startVanDag(n)));
+  return e ? e.title.slice(CONFIG.MENU_PREFIX.length).trim() : "";
+}
+
+// Diavoorstelling tonen als het binnen de uren valt en er geen afspraak in de buurt is
+function diaActief(n) {
+  if (!CONFIG.DIA_AAN || !DIA.slides.length) return false;
+  const h = n.getHours();
+  if (h < CONFIG.DIA_VAN_UUR || h >= CONFIG.DIA_TOT_UUR) return false;
+  const voor = CONFIG.DIA_VOOR_MIN * 60000, na = CONFIG.DIA_NA_MIN * 60000;
+  const dichtbij = events.some(e => !e.allDay && !isBericht(e) && !isVerj(e) && !isMenu(e) && n >= e.start - voor && n <= +e.end + na);
+  return !dichtbij;
+}
+
+function diaReeks(n) {
+  const menu = menuTekstVandaag(n) ? { t: "menutekst" } : (DIA.menu ? { t: "menu" } : null);
+  const r = [];
+  DIA.slides.forEach((s, i) => { r.push({ t: "foto", s }); if (menu && (i + 1) % CONFIG.DIA_MENU_ELKE === 0) r.push(menu); });
+  if (menu && DIA.slides.length % CONFIG.DIA_MENU_ELKE !== 0) r.push(menu);
+  return r;
+}
+
+function volgendeDia() {
+  const n = nu();
+  const reeks = diaReeks(n);
+  if (!reeks.length) return;
+  DIA.index = (DIA.index + 1) % reeks.length;
+  const item = reeks[DIA.index];
+  const stage = document.getElementById("diaStage");
+  stage.innerHTML = "";
+  if (item.t === "foto") {
+    const img = document.createElement("img"); img.alt = ""; img.src = item.s.src; stage.append(img);
+  } else {
+    const kop = document.createElement("div"); kop.className = "dia-kop";
+    kop.textContent = "Menu van vandaag, " + DAGEN[n.getDay()].toLowerCase();
+    stage.append(kop);
+    if (item.t === "menutekst") {
+      const d = document.createElement("div"); d.className = "dia-menutekst"; d.textContent = menuTekstVandaag(n); stage.append(d);
+    } else {
+      const img = document.createElement("img"); img.alt = "Menu"; img.src = DIA.menu.url;
+      // Lukt het laden niet (bv. geen internet), dan slaan we het menu over
+      img.onerror = () => { DIA.menu = null; volgendeDia(); };
+      stage.append(img);
+      if (DIA.menu.week) kop.textContent = "Menu van week " + DIA.menu.week;
+    }
+  }
+  clearTimeout(DIA.timer);
+  DIA.timer = setTimeout(volgendeDia, (item.t === "foto" ? CONFIG.DIA_SECONDEN : CONFIG.DIA_MENU_SECONDEN) * 1000);
+}
+
+function toonDia(n) {
+  document.getElementById("dia").classList.remove("hidden");
+  if (!DIA.aan) { DIA.aan = true; volgendeDia(); }
+  document.getElementById("diaDag").textContent = DAGEN[n.getDay()] + " " + n.getDate() + " " + MAANDEN[n.getMonth()];
+  document.getElementById("diaUur").textContent = n.getHours() + "." + String(n.getMinutes()).padStart(2, "0") + " uur";
+  const w = weerRegels(), we = document.getElementById("diaWeer");
+  we.innerHTML = "";
+  if (w) {
+    const a = document.createElement("div");
+    const i = document.createElement("span"); i.className = "wico"; i.textContent = w.ico;
+    a.append(i, document.createTextNode(w.kort));
+    const b = document.createElement("div"); b.className = "klein"; b.textContent = w.lang;
+    we.append(a, b);
+  }
+  // Berichten en verjaardagen blijven zichtbaar, ook tijdens de foto's
+  const msg = document.getElementById("diaMsg");
+  msg.innerHTML = "";
+  maakLijnen(n, startVanDag(n), startVanDag(n, 1)).forEach(l => {
+    const d = document.createElement("div");
+    d.textContent = (l.taart ? "\u{1F382} " : "") + l.tekst;
+    msg.append(d);
+  });
+}
+
+function stopDia() {
+  if (!DIA.aan) return;
+  DIA.aan = false; DIA.index = -1;
+  clearTimeout(DIA.timer);
+  document.getElementById("dia").classList.add("hidden");
+  document.getElementById("diaStage").innerHTML = "";
+}
+
 // Muisaanwijzer: zichtbaar bij bewegen, weg na 3 seconden stilstand (op het kader dus nooit zichtbaar)
 let muisTimer = null;
 function muisBeweegt() {
@@ -466,6 +694,10 @@ window.matchMedia("(orientation: portrait)").addEventListener("change", () => re
 (async function start() {
   await haalGegevens();
   render();
+  haalWeer();
+  setInterval(haalWeer, 30 * 60 * 1000);
+  setInterval(haalDia, 5 * 60 * 1000);   // controleert zelf of het al tijd is (elk uur)
+  setTimeout(haalDia, 3000);             // even wachten, zodat het dagoverzicht eerst verschijnt
   setInterval(render, 30 * 1000);
   setInterval(async () => { await haalGegevens(); render(); }, CONFIG.GEGEVENS_ELKE_MIN * 60 * 1000);
   setTimeout(() => location.reload(), CONFIG.HERLAAD_PAGINA_ELKE_UUR * 3600 * 1000);
