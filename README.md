@@ -160,7 +160,10 @@ Het scherm haalt om de 5 minuten nieuwe gegevens op en herlaadt om de 6 uur de h
 
 Op rustige momenten (tussen `DIA_VAN_UUR` en `DIA_TOT_UUR`, en niet binnen 2 uur voor of 30 minuten na een afspraak met een uur) toont het scherm een diavoorstelling in plaats van het dagoverzicht. Onder elke foto staan altijd de dag, de datum, het uur en het weer. Berichten en verjaardagen blijven er ook zichtbaar.
 
-- **Foto's**: zet ze in een aparte Drive-map en vul het ID in bij `DIA_MAP_ID` in het script. Het script geeft er maximaal 12 door en verkleint grote foto's.
+- **Foto's**: zet ze in een aparte Drive-map en vul het ID in bij `DIA_MAP_ID` in het script. Het script geeft er elke dag 12 andere door, tot alle foto's geweest zijn, en verkleint grote foto's. De bestandsnaam verschijnt als tekst bij de foto (`Gus op de fiets.jpg`); namen zoals `IMG_1234` blijven weg.
+- **Nieuwe foto**: de laatst toegevoegde foto krijgt 24 uur lang het label *Nieuwe foto* en komt telkens na 3 andere terug. Ze verschijnt binnen het uur.
+- **'s Avonds**: van 20 tot 8 uur gebruikt het scherm donkere kleuren (`DIM_AAN`, `DIM_VAN_UUR`, `DIM_TOT_UUR`). De achtergrondverlichting van het toestel zelf verandert niet.
+- **Eerstvolgend bezoek**: staat onder de foto's, en op het dagoverzicht als er vandaag en morgen niets meer is. Het script kijkt 14 dagen vooruit.
 - **Weer**: komt van Open-Meteo voor de plaats in `WEER_LAT` en `WEER_LON`. Het staat ook klein onder de datum op het dagoverzicht.
 - **Menu**: het script zoekt op de pagina van het rusthuis (`MENU_PAGINA`) naar de menuafbeelding van de huidige week (bestandsnaam met `week-NN`). Vindt het niets, dan blijft het menu weg. Een agenda-afspraak `Menu: soep, kip, pudding` (hele dag) gaat altijd voor en verschijnt als tekst.
 
@@ -168,10 +171,14 @@ Alle tijden en duren staan bovenaan `index.html` in `CONFIG`. Na een wijziging i
 
 ### Instellingen vanop afstand
 
-Voer in Apps Script één keer `maakInstellingen` uit. Dat maakt de Google Sheet *Agendakader instellingen* in je Drive; het adres staat in het logboek. Wat je daar wijzigt, neemt het kader binnen ongeveer 5 minuten over, waar je ook bent.
+Voer in Apps Script `maakInstellingen` uit. Dat maakt de Google Sheet *Agendakader instellingen* in je Drive; het adres staat in het logboek. Wat je daar wijzigt, neemt het kader binnen ongeveer 5 minuten over, waar je ook bent.
 
 - **Instellingen**: modus, uren en duur van de foto's, weer, nachtscherm en standaardbericht. Een ongeldige waarde wordt genegeerd. Verhoog `HERLAAD` om de pagina opnieuw te laden.
 - **Status**: wanneer het kader zich het laatst meldde. Is dat langer dan een kwartier geleden, dan staat het uit of heeft het geen internet. Herkent de pagina het kader niet, zet dan `kader=1&` vlak na het vraagteken in het adres.
+
+- **Mail bij uitval**: meldt het kader zich 3 uur niet, dan krijg je een mail, en nog een als het terug is. Pas dat aan met `ALARM_NA_UREN` en `ALARM_MAIL`. Google controleert elk uur.
+
+Je mag `maakInstellingen` opnieuw uitvoeren na een update: je waarden blijven staan en nieuwe instellingen komen erbij.
 
 Wifi, het toestel herstarten en de kiosk-app zelf kun je hiermee niet regelen.
 
