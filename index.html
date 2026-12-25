@@ -204,6 +204,9 @@ const CONFIG = {
   DIM_AAN: true,             // 's avonds donkere kleuren
   DIM_VAN_UUR: 20,
   DIM_TOT_UUR: 8,
+  AFTELLEN: true,            // aftellen naar verjaardagen en feestdagen
+  AFTEL_DAGEN: 10,           // vanaf zoveel dagen vooraf
+  FEESTDAGEN: true,          // feestdagen tonen, met een wens op de dag zelf
   VOLGEND_BEZOEK: true,      // eerstvolgend bezoek tonen, ook als dat pas over enkele dagen is
 
   MODUS: "auto",             // auto, agenda (nooit foto's) of foto (altijd foto's)
@@ -236,6 +239,7 @@ const VANOP_AFSTAND = {
   DIA_VAN_UUR: [0, 24], DIA_TOT_UUR: [0, 24], DIA_VOOR_MIN: [0, 1440], DIA_NA_MIN: [0, 1440],
   DIA_SECONDEN: [5, 3600], DIA_MENU_SECONDEN: [5, 3600], DIA_MENU_ELKE: [1, 100],
   DIA_NIEUW_ELKE: [1, 100], DIM_AAN: "janee", DIM_VAN_UUR: [0, 24], DIM_TOT_UUR: [0, 24],
+  AFTELLEN: "janee", AFTEL_DAGEN: [1, 14], FEESTDAGEN: "janee",
   FOTO_NAAM: "janee", VOLGEND_BEZOEK: "janee",
   WEER_AAN: "janee", TOON_NACHTSCHERM: "janee", NACHT: [0, 24], OCHTEND: [0, 24],
   STANDAARD_BERICHT: "tekst"
@@ -281,6 +285,7 @@ const vasteTijd = params.get("tijd") ? new Date(params.get("tijd")) : null;
 function nu() { return vasteTijd ? new Date(vasteTijd) : new Date(); }
 
 let events = [];
+let verjaardagen = []; // verjaardagen na morgen, om naar af te tellen
 let volgend = null; // eerstvolgend bezoek na morgen, of null
 let photos = {};   // { "Jan": "data:image/jpeg;base64,..." } — komt uit de Drive-map via het script
 
@@ -349,6 +354,7 @@ function gebruik(json) {
   const lijst = Array.isArray(json) ? json : json.events;
   events = parse(lijst);
   photos = (!Array.isArray(json) && json.photos) || {};
+  verjaardagen = parse(json.verjaardagen);
   volgend = json.volgend ? parse([json.volgend])[0] || null : null;
   pasInstellingenToe(json.instellingen);
 }
@@ -396,6 +402,51 @@ const isBericht = e => e.title.toLowerCase().startsWith(CONFIG.BERICHT_PREFIX.to
 const isVerj = e => e.title.toLowerCase().startsWith(CONFIG.VERJAARDAG_PREFIX.toLowerCase());
 const isMenu = e => e.title.toLowerCase().startsWith(CONFIG.MENU_PREFIX.toLowerCase());
 
+// ===== Aftellen naar verjaardagen en feestdagen =====
+
+function paasdag(j) {   // rekenregel van Gauss/Meeus voor de gregoriaanse kalender
+  const a = j % 19, b = Math.floor(j / 100), c = j % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), t = h + l - 7 * m + 114;
+  return new Date(j, Math.floor(t / 31) - 1, t % 31 + 1);
+}
+
+function tweedeZondag(j, maand) { const eerste = new Date(j, maand, 1).getDay(); return new Date(j, maand, 1 + (7 - eerste) % 7 + 7); }
+
+function feestdagen(j) {
+  return [
+    { d: new Date(j, 0, 1), naam: "Nieuwjaar", wens: "Gelukkig Nieuwjaar!" },
+    { d: paasdag(j), naam: "Pasen", wens: "Zalig Pasen!" },
+    { d: tweedeZondag(j, 4), naam: "Moederdag", wens: "Gelukkige Moederdag!" },
+    { d: tweedeZondag(j, 5), naam: "Vaderdag", wens: "Gelukkige Vaderdag!" },
+    { d: new Date(j, 6, 21), naam: "de nationale feestdag", wens: "Fijne nationale feestdag!" },
+    { d: new Date(j, 11, 6), naam: "Sinterklaas", wens: "Fijne Sinterklaas!" },
+    { d: new Date(j, 11, 25), naam: "Kerstmis", wens: "Zalig kerstfeest!" }
+  ];
+}
+
+function dagenTot(d, n) { return Math.round((startVanDag(d) - startVanDag(n)) / 86400000); }
+
+function feestVandaag(n) {
+  const f = CONFIG.FEESTDAGEN ? feestdagen(n.getFullYear()).find(x => dagenTot(x.d, n) === 0) : null;
+  return f ? f.wens : "";
+}
+
+// De eerstvolgende verjaardag of feestdag binnen AFTEL_DAGEN, als lijn voor onderaan. Verjaardag van morgen: zie maakLijnen.
+function aftellen(n) {
+  if (!CONFIG.AFTELLEN) return null;
+  const binnen = x => x.over >= 1 && x.over <= CONFIG.AFTEL_DAGEN;
+  const jarig = verjaardagen.map(e => ({ e, over: dagenTot(e.start, n) })).filter(x => binnen(x) && x.over > 1);
+  const feest = CONFIG.FEESTDAGEN ? feestdagen(n.getFullYear()).concat(feestdagen(n.getFullYear() + 1)).map(f => ({ f, over: dagenTot(f.d, n) })).filter(binnen) : [];
+  const eerste = Math.min(...jarig.concat(feest).map(x => x.over));
+  if (!isFinite(eerste)) return null;
+  const namen = jarigen(jarig.filter(x => x.over === eerste).map(x => x.e)).map(p => p.naam);
+  if (namen.length) return { taart: true, tekst: "Nog " + eerste + " dagen tot de verjaardag van " + samen(namen) + "." };
+  const f = feest.find(x => x.over === eerste);
+  if (!f) return null;
+  return { taart: false, tekst: eerste === 1 ? "Morgen is het " + f.f.naam + "." : "Nog " + eerste + " dagen tot " + f.f.naam + "." };
+}
+
 // Ligt uur h in de periode van..tot? Werkt ook over middernacht heen (20 tot 8).
 function tussenUren(h, van, tot) { return van <= tot ? h >= van && h < tot : h >= van || h < tot; }
 
@@ -418,6 +469,7 @@ function dagNaam(d, n) {
 // Tekst bij een foto uit de bestandsnaam; leeg bij namen die een camera of WhatsApp zelf geeft
 function fotoTekst(naam) {
   const t = String(naam || "").replace(/_/g, " ").replace(/\s*\(\d+\)\s*$/, "").replace(/^(\d{1,3}\s*[.\-]+\s*|0\d{1,2}\s+)/, "").replace(/\s+/g, " ").trim();
+  if (/^(1[89]|20)\d{2}$/.test(t)) return t;   // enkel een jaartal, zoals "1968.jpg"
   if (!/\p{L}{2}/u.test(t) || /\d{5}/.test(t) || /^[0-9a-f]{8}-/i.test(t)) return "";
   if (/^(img|dsc|dscn|dscf|pxl|mvimg|vid|image|photo|foto|picture|signal|received|fb img)[ -]*\d*$/i.test(t)) return "";
   if (/^(img|dsc|pxl|mvimg|signal|received|fb img)[ -]*\d/i.test(t) || /^(whatsapp image|screenshot|schermafbeelding|signal-)/i.test(t)) return "";
@@ -435,7 +487,11 @@ function maakLijnen(n, vandaag, morgen) {
   const lijnen = [];
   if (jarigVandaag.length) lijnen.push({ taart: true, fotos: jarigVandaag.map(p => p.foto).filter(Boolean), tekst: verjaardagZin(jarigVandaag, true) });
   teksten.forEach(tekst => lijnen.push({ taart: false, tekst }));
-  if (!lijnen.length && jarigMorgen.length) lijnen.push({ taart: true, fotos: jarigMorgen.map(p => p.foto).filter(Boolean), tekst: verjaardagZin(jarigMorgen, false) });
+  const wens = feestVandaag(n);
+  if (wens) lijnen.push({ taart: false, tekst: wens });
+  if ((!lijnen.length || CONFIG.AFTELLEN) && jarigMorgen.length) lijnen.push({ taart: true, fotos: jarigMorgen.map(p => p.foto).filter(Boolean), tekst: verjaardagZin(jarigMorgen, false) });
+  const af = aftellen(n);
+  if (af && !jarigMorgen.length) lijnen.push(af);
   if (!lijnen.length && CONFIG.STANDAARD_BERICHT) lijnen.push({ taart: false, tekst: CONFIG.STANDAARD_BERICHT });
   return lijnen;
 }
@@ -742,9 +798,10 @@ function volgendeDia() {
   if (item.t === "foto") {
     const img = document.createElement("img"); img.alt = ""; img.src = item.s.src; stage.append(img);
     const tekst = CONFIG.FOTO_NAAM ? fotoTekst(item.s.naam) : "";
-    if (tekst || item.s.nieuw) {
+    const label = item.s.nieuw ? "Nieuwe foto" : item.s.oud ? "Uit de oude doos" : "";
+    if (tekst || label) {
       const d = document.createElement("div"); d.className = "dia-naam";
-      if (item.s.nieuw) { const k = document.createElement(tekst ? "small" : "span"); k.textContent = "Nieuwe foto"; d.append(k); }
+      if (label) { const k = document.createElement(tekst ? "small" : "span"); k.textContent = label; d.append(k); }
       d.append(document.createTextNode(tekst)); stage.append(d);
     }
   } else {

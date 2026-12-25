@@ -161,6 +161,8 @@ Het scherm haalt om de 5 minuten nieuwe gegevens op en herlaadt om de 6 uur de h
 Op rustige momenten (tussen `DIA_VAN_UUR` en `DIA_TOT_UUR`, en niet binnen 2 uur voor of 30 minuten na een afspraak met een uur) toont het scherm een diavoorstelling in plaats van het dagoverzicht. Onder elke foto staan altijd de dag, de datum, het uur en het weer. Berichten en verjaardagen blijven er ook zichtbaar.
 
 - **Foto's**: zet ze in een aparte Drive-map en vul het ID in bij `DIA_MAP_ID` in het script. Het script geeft er elke dag 12 andere door, tot alle foto's geweest zijn, en verkleint grote foto's. De bestandsnaam verschijnt als tekst bij de foto (`Gus op de fiets.jpg`); namen zoals `IMG_1234` blijven weg.
+- **Oude doos**: maak in de map van de diavoorstelling een submap met de naam `Oude doos`. Elke dag komen er 2 foto's uit (`DIA_OUD_AANTAL`), met het label *Uit de oude doos*. Een jaartal in de bestandsnaam blijft staan: `1968 Trouwfeest.jpg`.
+- **Aftellen**: vanaf 10 dagen vooraf telt het scherm af naar de eerstvolgende verjaardag (`Verjaardag: Jan (1950)`) of feestdag. Op een feestdag staat er een wens. Feestdagen: Nieuwjaar, Pasen, Moederdag, Vaderdag, 21 juli, Sinterklaas en Kerstmis.
 - **Nieuwe foto**: de laatst toegevoegde foto krijgt 24 uur lang het label *Nieuwe foto* en komt telkens na 3 andere terug. Ze verschijnt binnen het uur.
 - **'s Avonds**: van 20 tot 8 uur gebruikt het scherm donkere kleuren (`DIM_AAN`, `DIM_VAN_UUR`, `DIM_TOT_UUR`). De achtergrondverlichting van het toestel zelf verandert niet.
 - **Eerstvolgend bezoek**: staat onder de foto's, en op het dagoverzicht als er vandaag en morgen niets meer is. Het script kijkt 14 dagen vooruit.

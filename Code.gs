@@ -19,6 +19,7 @@ const FOTOMAP_ID = 'PLAK_HIER_DE_MAP_ID';
 const DIA_MAP_ID = 'PLAK_HIER_DE_DIA_MAP_ID';
 const MAX_DIA_FOTOS = 12;        // meer foto's maakt het gegevensadres te zwaar voor het kader
 const VOLGEND_DAGEN = 14;        // hoeveel dagen vooruit het eerstvolgende bezoek gezocht wordt
+const OUDE_DOOS = 'oude doos';   // submap van de dia-map met oude foto's (naam van de map, hoofdletters maken niet uit)
 const MAX_DIA_BYTES = 450000;    // grotere foto's worden eerst verkleind via een miniatuur
 
 // Pagina van het rusthuis waar het weekmenu als afbeelding op staat
@@ -52,14 +53,18 @@ function doGet(e) {
   // Eerstvolgende bezoek na morgen, zodat er op stille dagen iets is om naar uit te kijken
   const ver = new Date(begin);
   ver.setDate(ver.getDate() + VOLGEND_DAGEN + 1);
-  const later = agenda.getEvents(einde, ver).filter(function (e) {
+  const straks = agenda.getEvents(einde, ver);
+  const later = straks.filter(function (e) {
     return e.getStartTime() >= einde && !/^\s*(bericht|verjaardag|menu|verpleging)\b/i.test(e.getTitle());
   }).sort(function (a, b) { return a.getStartTime() - b.getStartTime(); });
   const volgend = later.length ? alsGegevens(later[0]) : null;
 
+  // Verjaardagen van de komende dagen, om naar af te tellen
+  const verjaardagen = straks.filter(function (e) { return /^\s*verjaardag\b/i.test(e.getTitle()); }).map(alsGegevens);
+
   const photos = fotosVoor(events.concat(volgend || []).map(function (e) { return e.title; }));
 
-  return json({ events: events, volgend: volgend, photos: photos, instellingen: leesInstellingen(), generated: nu.toISOString() });
+  return json({ events: events, volgend: volgend, verjaardagen: verjaardagen, photos: photos, instellingen: leesInstellingen(), generated: nu.toISOString() });
 }
 
 function alsGegevens(e) {
@@ -86,6 +91,10 @@ const INSTELLINGEN = [
   ['DIA_MENU_ELKE', 6, 'Na hoeveel foto\'s het menu terugkomt'],
   ['FOTO_NAAM', 'ja', 'Bestandsnaam als tekst bij de foto: ja of nee. Namen zoals IMG_1234 blijven weg'],
   ['DIA_NIEUW_ELKE', 3, 'Een nieuwe foto komt een dag lang terug na zoveel andere foto\'s'],
+  ['DIA_OUD_AANTAL', 2, 'Hoeveel foto\'s per dag uit de map Oude doos komen (0 tot 12)'],
+  ['AFTELLEN', 'ja', 'Aftellen naar verjaardagen en feestdagen: ja of nee'],
+  ['AFTEL_DAGEN', 10, 'Vanaf hoeveel dagen vooraf aftellen (1 tot 14)'],
+  ['FEESTDAGEN', 'ja', 'Feestdagen tonen, met een wens op de dag zelf: ja of nee'],
   ['VOLGEND_BEZOEK', 'ja', 'Eerstvolgend bezoek tonen: ja of nee'],
   ['WEER_AAN', 'ja', 'Weer tonen: ja of nee'],
   ['DIM_AAN', 'ja', '\'s Avonds donkere kleuren: ja of nee'],
@@ -200,13 +209,52 @@ function nieuwsteFoto(alle, nu) {
 }
 
 // Kiest de foto's van vandaag. Volgorde op ID: willekeurig door elkaar, maar elke keer dezelfde.
-// Elke dag schuift de keuze MAX_DIA_FOTOS op, zodat alle foto's aan de beurt komen.
-function fotosVanDeDag(alle, datum) {
-  if (alle.length <= MAX_DIA_FOTOS) return alle;
+// Elke dag schuift de keuze op met het gevraagde aantal, zodat alle foto's aan de beurt komen.
+function fotosVanDeDag(alle, datum, aantal) {
+  if (alle.length <= aantal) return alle;
   const lijst = alle.slice().sort(function (a, b) { return a.getId() < b.getId() ? -1 : 1; });
   const dag = Math.floor(Date.UTC(datum.getFullYear(), datum.getMonth(), datum.getDate()) / 86400000);
-  const start = (dag * MAX_DIA_FOTOS) % lijst.length;
-  return lijst.concat(lijst).slice(start, start + MAX_DIA_FOTOS);
+  const start = (dag * aantal) % lijst.length;
+  return lijst.concat(lijst).slice(start, start + aantal);
+}
+
+function beeldenIn(map) {
+  const uit = [], bestanden = map.getFiles();
+  while (bestanden.hasNext()) {
+    const f = bestanden.next();
+    if (f.getMimeType().indexOf('image/') === 0) uit.push(f);
+  }
+  return uit;
+}
+
+// Foto's uit de submap "Oude doos" van de dia-map; bestaat die niet, dan een lege lijst
+function oudeFotos(map) {
+  const mappen = map.getFolders();
+  while (mappen.hasNext()) {
+    const m = mappen.next();
+    if (m.getName().trim().toLowerCase() === OUDE_DOOS) return beeldenIn(m);
+  }
+  return [];
+}
+
+function aantalOud() {
+  const w = (leesSheet() || {}).DIA_OUD_AANTAL;
+  const n = w === undefined || w === '' ? 2 : Number(w);
+  return n >= 0 && n <= MAX_DIA_FOTOS && n % 1 === 0 ? n : 2;
+}
+
+// Stelt de foto's van vandaag samen: de nieuwste eerst, en de oude foto's verspreid tussen de andere
+function kiesDia(gewoon, oud, nu, maxOud) {
+  const nieuw = nieuwsteFoto(gewoon, nu);
+  const uitOud = maxOud ? fotosVanDeDag(oud, nu, maxOud) : [];
+  const plaats = MAX_DIA_FOTOS - uitOud.length - (nieuw ? 1 : 0);
+  const rest = plaats > 0 ? fotosVanDeDag(gewoon.filter(function (f) { return f !== nieuw; }), nu, plaats) : [];
+  const keuze = rest.map(function (f) { return { f: f }; });
+  uitOud.forEach(function (f, i) {
+    keuze.splice(Math.floor((i + 1) * rest.length / (uitOud.length + 1)) + i, 0, { f: f, oud: true });
+  });
+  if (nieuw) keuze.unshift({ f: nieuw, nieuw: true });
+  return keuze.slice(0, MAX_DIA_FOTOS);
 }
 
 // Foto's voor de diavoorstelling: maximaal MAX_DIA_FOTOS, elke dag andere
@@ -214,19 +262,8 @@ function dia() {
   const lijst = [];
   let map;
   try { map = DriveApp.getFolderById(DIA_MAP_ID); } catch (err) { return lijst; }
-  const bestanden = map.getFiles();
-  const alle = [];
-  while (bestanden.hasNext()) {
-    const f = bestanden.next();
-    if (f.getMimeType().indexOf('image/') === 0) alle.push(f);
-  }
-  const nieuw = nieuwsteFoto(alle, new Date());
-  let keuze = fotosVanDeDag(alle, new Date());
-  if (nieuw) {
-    const rest = keuze.filter(function (f) { return f.getId() !== nieuw.getId(); });
-    keuze = [nieuw].concat(rest).slice(0, MAX_DIA_FOTOS);
-  }
-  keuze.forEach(function (f) {
+  kiesDia(beeldenIn(map), oudeFotos(map), new Date(), aantalOud()).forEach(function (k) {
+    const f = k.f;
     try {
       let blob = f.getBlob();
       if (f.getSize() > MAX_DIA_BYTES) {
@@ -239,7 +276,7 @@ function dia() {
           Logger.log('Foto overgeslagen (te groot): ' + f.getName()); return;
         }  // anders: de originele foto gebruiken, die is nog net licht genoeg
       }
-      lijst.push({ nieuw: !!nieuw && f.getId() === nieuw.getId(), naam: f.getName().replace(/\.[^.]+$/, ''),
+      lijst.push({ nieuw: !!k.nieuw, oud: !!k.oud, naam: f.getName().replace(/\.[^.]+$/, ''),
                    src: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) });
     } catch (err) { Logger.log('Foto overgeslagen: ' + f.getName() + ' ' + err); }
   });
@@ -318,7 +355,7 @@ function test() {
   const inhoud = doGet().getContent();
   const dia1 = doGet({ parameter: { dia: '1' } }).getContent();
   const d = JSON.parse(dia1);
-  Logger.log('Diavoorstelling: ' + d.slides.length + ' foto(\'s), ' + Math.round(dia1.length / 1024) + ' KB, menu: ' + (d.menu ? d.menu.url : 'geen'));
+  Logger.log('Diavoorstelling: ' + d.slides.length + ' foto(\'s), waarvan ' + d.slides.filter(function (x) { return x.oud; }).length + ' uit de oude doos, ' + Math.round(dia1.length / 1024) + ' KB, menu: ' + (d.menu ? d.menu.url : 'geen'));
   Logger.log('Bewaking: ' + (ScriptApp.getProjectTriggers().length ? 'aan' : 'uit, voer maakInstellingen uit'));
   Logger.log('Instellingen: ' + JSON.stringify(leesInstellingen()));
   // Foto's inkorten in het logboek, anders wordt het onleesbaar
