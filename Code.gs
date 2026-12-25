@@ -18,6 +18,7 @@ const FOTOMAP_ID = 'PLAK_HIER_DE_MAP_ID';
 // Tweede map: foto's voor de diavoorstelling (rustige momenten)
 const DIA_MAP_ID = 'PLAK_HIER_DE_DIA_MAP_ID';
 const MAX_DIA_FOTOS = 12;        // meer foto's maakt het gegevensadres te zwaar voor het kader
+const VOLGEND_DAGEN = 14;        // hoeveel dagen vooruit het eerstvolgende bezoek gezocht wordt
 const MAX_DIA_BYTES = 450000;    // grotere foto's worden eerst verkleind via een miniatuur
 
 // Pagina van het rusthuis waar het weekmenu als afbeelding op staat
@@ -33,6 +34,8 @@ function doGet(e) {
     return json({ slides: dia(), menu: menu(), generated: new Date().toISOString() });
   }
 
+  if (e && e.parameter && e.parameter.kader === '1') meldStatus(e.parameter);
+
   const agenda = CalendarApp.getCalendarById(AGENDA_ID);
   if (!agenda) {
     return json({ error: 'Agenda niet gevonden. Controleer AGENDA_ID.' });
@@ -44,21 +47,169 @@ function doGet(e) {
   const einde = new Date(begin);
   einde.setDate(einde.getDate() + 2);
 
-  const events = agenda.getEvents(begin, einde).map(function (e) {
-    return {
-      title: e.getTitle(),
-      start: e.getStartTime().toISOString(),
-      end: e.getEndTime().toISOString(),
-      allDay: e.isAllDayEvent()
-    };
-  });
+  const events = agenda.getEvents(begin, einde).map(alsGegevens);
 
-  const photos = fotosVoor(events.map(function (e) { return e.title; }));
+  // Eerstvolgende bezoek na morgen, zodat er op stille dagen iets is om naar uit te kijken
+  const ver = new Date(begin);
+  ver.setDate(ver.getDate() + VOLGEND_DAGEN + 1);
+  const later = agenda.getEvents(einde, ver).filter(function (e) {
+    return e.getStartTime() >= einde && !/^\s*(bericht|verjaardag|menu|verpleging)\b/i.test(e.getTitle());
+  }).sort(function (a, b) { return a.getStartTime() - b.getStartTime(); });
+  const volgend = later.length ? alsGegevens(later[0]) : null;
 
-  return json({ events: events, photos: photos, generated: nu.toISOString() });
+  const photos = fotosVoor(events.concat(volgend || []).map(function (e) { return e.title; }));
+
+  return json({ events: events, volgend: volgend, photos: photos, instellingen: leesInstellingen(), generated: nu.toISOString() });
 }
 
-// Foto's voor de diavoorstelling: maximaal MAX_DIA_FOTOS, op bestandsnaam gesorteerd
+function alsGegevens(e) {
+  return {
+    title: e.getTitle(),
+    start: e.getStartTime().toISOString(),
+    end: e.getEndTime().toISOString(),
+    allDay: e.isAllDayEvent()
+  };
+}
+
+// ===== Instellingen vanop afstand (Google Sheet) =====
+
+// De instellingen die in de Sheet komen: [naam, beginwaarde, uitleg]. De pagina controleert zelf de waarden.
+const INSTELLINGEN = [
+  ['MODUS', 'auto', 'auto = foto\'s op rustige momenten, agenda = altijd de agenda, foto = altijd foto\'s'],
+  ['HERLAAD', 1, 'Verhoog dit getal om de pagina op het kader opnieuw te laden (binnen 5 minuten)'],
+  ['DIA_VAN_UUR', 8, 'Foto\'s vanaf dit uur (0 tot 24)'],
+  ['DIA_TOT_UUR', 20, 'Foto\'s tot dit uur (0 tot 24)'],
+  ['DIA_VOOR_MIN', 120, 'Agenda tonen vanaf zoveel minuten voor een afspraak'],
+  ['DIA_NA_MIN', 30, 'Agenda tonen tot zoveel minuten na een afspraak'],
+  ['DIA_SECONDEN', 20, 'Hoelang elke foto blijft staan (minstens 5 seconden)'],
+  ['DIA_MENU_SECONDEN', 30, 'Hoelang het menu blijft staan (minstens 5 seconden)'],
+  ['DIA_MENU_ELKE', 6, 'Na hoeveel foto\'s het menu terugkomt'],
+  ['FOTO_NAAM', 'ja', 'Bestandsnaam als tekst bij de foto: ja of nee. Namen zoals IMG_1234 blijven weg'],
+  ['DIA_NIEUW_ELKE', 3, 'Een nieuwe foto komt een dag lang terug na zoveel andere foto\'s'],
+  ['VOLGEND_BEZOEK', 'ja', 'Eerstvolgend bezoek tonen: ja of nee'],
+  ['WEER_AAN', 'ja', 'Weer tonen: ja of nee'],
+  ['DIM_AAN', 'ja', '\'s Avonds donkere kleuren: ja of nee'],
+  ['DIM_VAN_UUR', 20, 'Donkere kleuren vanaf dit uur'],
+  ['DIM_TOT_UUR', 8, 'Donkere kleuren tot dit uur'],
+  ['TOON_NACHTSCHERM', 'nee', 'Bijna zwart scherm met enkel een nachtboodschap tonen: ja of nee'],
+  ['NACHT', 22, 'Nachtscherm vanaf dit uur'],
+  ['OCHTEND', 7, 'Nachtscherm tot dit uur'],
+  ['STANDAARD_BERICHT', '', 'Tekst onderaan als er geen bericht in de agenda staat'],
+  ['ALARM_NA_UREN', 3, 'Mail sturen als het kader zich zoveel uren niet meldt. 0 = geen mail'],
+  ['ALARM_MAIL', '', 'Mailadres voor die melding. Leeg = je eigen Google-adres']
+];
+
+// Uitvoeren bij de installatie: maakt de Sheet in je Drive, onthoudt welke het is en zet de bewaking aan.
+// Opnieuw uitvoeren mag altijd: je waarden blijven staan en nieuwe instellingen komen er onderaan bij.
+function maakInstellingen() {
+  zetBewakingAan();
+  const props = PropertiesService.getScriptProperties();
+  const bestaand = props.getProperty('INSTELLINGEN_ID');
+  if (bestaand) {
+    const boek = SpreadsheetApp.openById(bestaand);
+    const lijst = boek.getSheetByName('Instellingen');
+    const namen = lijst.getDataRange().getValues().map(function (r) { return String(r[0]).trim(); });
+    const nieuw = INSTELLINGEN.filter(function (r) { return namen.indexOf(r[0]) < 0; });
+    if (nieuw.length) lijst.getRange(namen.length + 1, 1, nieuw.length, 3).setValues(nieuw);
+    Logger.log('Sheet bestond al, ' + nieuw.length + ' instelling(en) toegevoegd: ' + boek.getUrl());
+    return;
+  }
+  const ss = SpreadsheetApp.create('Agendakader instellingen');
+  const blad = ss.getSheets()[0].setName('Instellingen');
+  const rijen = [['Instelling', 'Waarde', 'Uitleg']].concat(INSTELLINGEN);
+  blad.getRange(1, 1, rijen.length, 3).setValues(rijen);
+  blad.getRange(1, 1, 1, 3).setFontWeight('bold');
+  blad.setFrozenRows(1);
+  blad.autoResizeColumns(1, 3);
+  ss.insertSheet('Status').getRange(1, 1, 4, 2).setValues([
+    ['Laatste contact met het kader', 'nog geen'], ['Schermgrootte', ''], ['Browserversie', ''], ['Toont nu', '']]);
+  props.setProperty('INSTELLINGEN_ID', ss.getId());
+  Logger.log('Sheet gemaakt: ' + ss.getUrl());
+}
+
+// Instellingen voor de pagina. ALARM_... blijft hier: het mailadres hoort niet in het gegevensadres.
+function leesInstellingen() {
+  const alle = leesSheet();
+  if (alle) Object.keys(alle).forEach(function (k) { if (k.indexOf('ALARM_') === 0) delete alle[k]; });
+  return alle;
+}
+
+// { MODUS: 'auto', ... } of null als er geen Sheet is; een fout hier mag de agenda nooit tegenhouden
+function leesSheet() {
+  try {
+    const id = PropertiesService.getScriptProperties().getProperty('INSTELLINGEN_ID');
+    if (!id) return null;
+    const uit = {};
+    SpreadsheetApp.openById(id).getSheetByName('Instellingen').getDataRange().getValues().slice(1)
+      .forEach(function (r) { if (r[0]) uit[String(r[0]).trim()] = r[1]; });
+    return uit;
+  } catch (err) { Logger.log('Instellingen niet gelezen: ' + err); return null; }
+}
+
+// Het kader meldt zich bij elke ophaalbeurt. Alleen eenvoudige tekens, zodat niemand een formule in de Sheet kan zetten.
+function meldStatus(p) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    props.setProperty('LAATSTE_CONTACT', String(Date.now()));
+    const id = props.getProperty('INSTELLINGEN_ID');
+    if (!id) return;
+    const schoon = function (t) { return String(t || '').replace(/[^A-Za-z0-9 .]/g, '').slice(0, 40); };
+    SpreadsheetApp.openById(id).getSheetByName('Status').getRange(1, 2, 4, 1).setValues([
+      [new Date()], [schoon(p.scherm)], [schoon(p.browser)], [schoon(p.toont)]]);
+  } catch (err) { Logger.log('Status niet bewaard: ' + err); }
+}
+
+// ===== Mail als het kader uitvalt =====
+
+// Laat Google elk uur bewaakKader uitvoeren (één keer instellen is genoeg)
+function zetBewakingAan() {
+  const loopt = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'bewaakKader'; });
+  if (!loopt) ScriptApp.newTrigger('bewaakKader').timeBased().everyHours(1).create();
+}
+
+// Eén mail als het kader te lang zwijgt, en één als het terug is. Zwijgt zolang het kader zich nog nooit meldde.
+function bewaakKader() {
+  const props = PropertiesService.getScriptProperties();
+  const laatst = Number(props.getProperty('LAATSTE_CONTACT'));
+  if (!laatst) return;
+  const inst = leesSheet() || {};
+  const ruw = inst.ALARM_NA_UREN;
+  const uren = ruw === undefined || ruw === '' || isNaN(Number(ruw)) ? 3 : Number(ruw);
+  if (uren <= 0) return;
+  const weg = Date.now() - laatst > uren * 3600 * 1000;
+  const gemeld = props.getProperty('ALARM_VERSTUURD') === 'ja';
+  if (weg === gemeld) return;
+  const naar = String(inst.ALARM_MAIL || '').trim() || Session.getEffectiveUser().getEmail();
+  const toen = Utilities.formatDate(new Date(laatst), 'Europe/Brussels', "dd/MM 'om' HH:mm");
+  if (weg) {
+    MailApp.sendEmail(naar, 'Agendakader reageert niet',
+      'Het kader meldde zich het laatst op ' + toen + '.\n\n' +
+      'Mogelijke oorzaken: het kader staat uit, de stekker is uit of de wifi werkt niet.\n' +
+      'Vraag iemand ter plaatse om het kader uit en weer aan te zetten.\n\n' +
+      'Je krijgt een nieuwe mail zodra het kader terug is.');
+  } else {
+    MailApp.sendEmail(naar, 'Agendakader werkt weer', 'Het kader meldde zich opnieuw, het laatst op ' + toen + '.');
+  }
+  props.setProperty('ALARM_VERSTUURD', weg ? 'ja' : 'nee');   // pas na het versturen, zodat een mislukte mail opnieuw geprobeerd wordt
+}
+
+// De laatst toegevoegde foto, als die minder dan 24 uur in de map staat
+function nieuwsteFoto(alle, nu) {
+  const vers = alle.filter(function (f) { return nu - f.getDateCreated() < 24 * 3600 * 1000; });
+  return vers.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); })[0] || null;
+}
+
+// Kiest de foto's van vandaag. Volgorde op ID: willekeurig door elkaar, maar elke keer dezelfde.
+// Elke dag schuift de keuze MAX_DIA_FOTOS op, zodat alle foto's aan de beurt komen.
+function fotosVanDeDag(alle, datum) {
+  if (alle.length <= MAX_DIA_FOTOS) return alle;
+  const lijst = alle.slice().sort(function (a, b) { return a.getId() < b.getId() ? -1 : 1; });
+  const dag = Math.floor(Date.UTC(datum.getFullYear(), datum.getMonth(), datum.getDate()) / 86400000);
+  const start = (dag * MAX_DIA_FOTOS) % lijst.length;
+  return lijst.concat(lijst).slice(start, start + MAX_DIA_FOTOS);
+}
+
+// Foto's voor de diavoorstelling: maximaal MAX_DIA_FOTOS, elke dag andere
 function dia() {
   const lijst = [];
   let map;
@@ -69,8 +220,13 @@ function dia() {
     const f = bestanden.next();
     if (f.getMimeType().indexOf('image/') === 0) alle.push(f);
   }
-  alle.sort(function (a, b) { return a.getName().localeCompare(b.getName()); });
-  alle.slice(0, MAX_DIA_FOTOS).forEach(function (f) {
+  const nieuw = nieuwsteFoto(alle, new Date());
+  let keuze = fotosVanDeDag(alle, new Date());
+  if (nieuw) {
+    const rest = keuze.filter(function (f) { return f.getId() !== nieuw.getId(); });
+    keuze = [nieuw].concat(rest).slice(0, MAX_DIA_FOTOS);
+  }
+  keuze.forEach(function (f) {
     try {
       let blob = f.getBlob();
       if (f.getSize() > MAX_DIA_BYTES) {
@@ -83,7 +239,7 @@ function dia() {
           Logger.log('Foto overgeslagen (te groot): ' + f.getName()); return;
         }  // anders: de originele foto gebruiken, die is nog net licht genoeg
       }
-      lijst.push({ naam: f.getName().replace(/\.[^.]+$/, ''),
+      lijst.push({ nieuw: !!nieuw && f.getId() === nieuw.getId(), naam: f.getName().replace(/\.[^.]+$/, ''),
                    src: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) });
     } catch (err) { Logger.log('Foto overgeslagen: ' + f.getName() + ' ' + err); }
   });
@@ -163,6 +319,8 @@ function test() {
   const dia1 = doGet({ parameter: { dia: '1' } }).getContent();
   const d = JSON.parse(dia1);
   Logger.log('Diavoorstelling: ' + d.slides.length + ' foto(\'s), ' + Math.round(dia1.length / 1024) + ' KB, menu: ' + (d.menu ? d.menu.url : 'geen'));
+  Logger.log('Bewaking: ' + (ScriptApp.getProjectTriggers().length ? 'aan' : 'uit, voer maakInstellingen uit'));
+  Logger.log('Instellingen: ' + JSON.stringify(leesInstellingen()));
   // Foto's inkorten in het logboek, anders wordt het onleesbaar
   Logger.log(inhoud.replace(/base64,[A-Za-z0-9+\/=]{40,}/g, 'base64,…'));
 }

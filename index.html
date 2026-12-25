@@ -102,6 +102,9 @@
   .dia-msg:empty { display: none; }
   .dia-msg div + div { margin-top: 0.8vh; }
 
+  .dia-naam small { display: block; font-size: 3.6vmin; font-weight: 400; color: #e8dfcc; }
+  .dia-naam { position: absolute; bottom: 2vh; left: 50%; transform: translateX(-50%); max-width: 92%; padding: 1vh 3vmin; border-radius: 1.5vmin; background: rgba(20, 19, 18, 0.78); color: #fff; font-size: 5vmin; line-height: 1.2; font-weight: 600; text-align: center; }
+
   /* Nacht */
   .night { background: var(--night-bg); color: var(--night-text); justify-content: center; align-items: center; text-align: center; gap: 3vh; }
   .night .big { font-size: 8vmin; }
@@ -117,6 +120,13 @@
     #care { display: none; }
     .message { grid-row: 3; }
   }
+
+  /* 's Avonds: donkere kleuren, zodat het scherm weinig licht geeft */
+  body.avond { --bg: #161513; --text: #cfc7b8; --soft: #8f887c; --accent: #86b3a4; --line: #38352f; }
+  body.avond .care { background: #24221e; }
+  body.avond .care.done { background: none; }
+  body.avond .photo img, body.avond img.photo { filter: brightness(0.6); }
+  body.avond #dia { opacity: 0.5; }
 
   .hidden { display: none !important; }
   body.stil { cursor: none; }   /* muis verbergen na 3 seconden stilstand */
@@ -189,6 +199,15 @@ const CONFIG = {
   WEER_LON: 4.08,
   WEER_OP_DAGSCHERM: true,   // weer ook klein onder de datum op het dagoverzicht
 
+  FOTO_NAAM: true,           // bestandsnaam als tekst bij de foto ("Gus op de fiets.jpg")
+  DIA_NIEUW_ELKE: 3,         // een nieuwe foto komt een dag lang terug na zoveel andere foto's
+  DIM_AAN: true,             // 's avonds donkere kleuren
+  DIM_VAN_UUR: 20,
+  DIM_TOT_UUR: 8,
+  VOLGEND_BEZOEK: true,      // eerstvolgend bezoek tonen, ook als dat pas over enkele dagen is
+
+  MODUS: "auto",             // auto, agenda (nooit foto's) of foto (altijd foto's)
+
   // Diavoorstelling: foto's uit de dia-map, wanneer er geen afspraak in de buurt is
   DIA_AAN: true,
   DIA_VAN_UUR: 8,            // niet voor dit uur...
@@ -209,6 +228,51 @@ const CONFIG = {
 };
 /* ===================================================================== */
 
+// Instellingen uit de Google Sheet gaan voor op CONFIG. Enkel deze namen, en enkel geldige waarden;
+// al de rest wordt genegeerd, zodat een tikfout in de Sheet het scherm niet kan breken.
+const STANDAARD = Object.assign({}, CONFIG);
+const VANOP_AFSTAND = {
+  MODUS: ["auto", "agenda", "foto"],
+  DIA_VAN_UUR: [0, 24], DIA_TOT_UUR: [0, 24], DIA_VOOR_MIN: [0, 1440], DIA_NA_MIN: [0, 1440],
+  DIA_SECONDEN: [5, 3600], DIA_MENU_SECONDEN: [5, 3600], DIA_MENU_ELKE: [1, 100],
+  DIA_NIEUW_ELKE: [1, 100], DIM_AAN: "janee", DIM_VAN_UUR: [0, 24], DIM_TOT_UUR: [0, 24],
+  FOTO_NAAM: "janee", VOLGEND_BEZOEK: "janee",
+  WEER_AAN: "janee", TOON_NACHTSCHERM: "janee", NACHT: [0, 24], OCHTEND: [0, 24],
+  STANDAARD_BERICHT: "tekst"
+};
+
+function geldigeWaarde(soort, ruw) {
+  const t = String(ruw === null || ruw === undefined ? "" : ruw).trim();
+  if (soort === "tekst") return t.slice(0, 200);
+  if (soort === "janee") return /^(ja|true)$/i.test(t) ? true : /^(nee|false)$/i.test(t) ? false : undefined;
+  if (typeof soort[0] === "string") return soort.includes(t.toLowerCase()) ? t.toLowerCase() : undefined;
+  return /^\d+$/.test(t) && +t >= soort[0] && +t <= soort[1] ? +t : undefined;
+}
+
+function pasInstellingenToe(inst) {
+  Object.keys(VANOP_AFSTAND).forEach(k => {
+    const w = inst && k in inst ? geldigeWaarde(VANOP_AFSTAND[k], inst[k]) : undefined;
+    CONFIG[k] = w === undefined ? STANDAARD[k] : w;
+  });
+}
+
+// HERLAAD in de Sheet gewijzigd sinds deze pagina geladen is? Dan herladen.
+let herlaadWaarde = null;
+function controleerHerlaad(inst) {
+  if (!inst || inst.HERLAAD === undefined) return;
+  const w = String(inst.HERLAAD);
+  if (herlaadWaarde !== null && w !== herlaadWaarde) location.reload();
+  herlaadWaarde = w;
+}
+
+// Draait de pagina op het kader (in een app, of met ?kader=1 in het adres), dan meldt ze haar toestand aan het script
+function statusVraag() {
+  const ua = navigator.userAgent;
+  if (!/; wv\)/.test(ua) && !params.get("kader")) return "";
+  const versie = (ua.match(/Chrome\/(\d+)/) || [])[1] || "onbekend";
+  return "kader=1&scherm=" + innerWidth + "x" + innerHeight + "&browser=" + versie + "&toont=" + (DIA.aan ? "fotos" : "agenda");
+}
+
 const DAGEN = ["Zondag","Maandag","Dinsdag","Woensdag","Donderdag","Vrijdag","Zaterdag"];
 const MAANDEN = ["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"];
 
@@ -217,6 +281,7 @@ const vasteTijd = params.get("tijd") ? new Date(params.get("tijd")) : null;
 function nu() { return vasteTijd ? new Date(vasteTijd) : new Date(); }
 
 let events = [];
+let volgend = null; // eerstvolgend bezoek na morgen, of null
 let photos = {};   // { "Jan": "data:image/jpeg;base64,..." } — komt uit de Drive-map via het script
 
 function startVanDag(d, plus = 0) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + plus); return x; }
@@ -284,6 +349,8 @@ function gebruik(json) {
   const lijst = Array.isArray(json) ? json : json.events;
   events = parse(lijst);
   photos = (!Array.isArray(json) && json.photos) || {};
+  volgend = json.volgend ? parse([json.volgend])[0] || null : null;
+  pasInstellingenToe(json.instellingen);
 }
 
 async function haalGegevens() {
@@ -295,11 +362,12 @@ async function haalGegevens() {
     return;
   }
   try {
-    const r = await fetch(CONFIG.DATA_URL, { cache: "no-store" });
+    const r = await fetch(statusVraag() ? dataAdres(statusVraag()) : CONFIG.DATA_URL, { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     const json = await r.json();
     gebruik(json);
     bewaar(json);
+    controleerHerlaad(json.instellingen);
   } catch (err) {
     // Geen internet of fout: toon de laatst gekende gegevens
     const oud = laadBewaard();
@@ -328,6 +396,34 @@ const isBericht = e => e.title.toLowerCase().startsWith(CONFIG.BERICHT_PREFIX.to
 const isVerj = e => e.title.toLowerCase().startsWith(CONFIG.VERJAARDAG_PREFIX.toLowerCase());
 const isMenu = e => e.title.toLowerCase().startsWith(CONFIG.MENU_PREFIX.toLowerCase());
 
+// Ligt uur h in de periode van..tot? Werkt ook over middernacht heen (20 tot 8).
+function tussenUren(h, van, tot) { return van <= tot ? h >= van && h < tot : h >= van || h < tot; }
+
+// Eerste bezoek dat nog moet komen (geen berichten, verjaardagen, menu of verpleging)
+function eerstvolgend(n) {
+  if (!CONFIG.VOLGEND_BEZOEK) return null;
+  const isZorg = e => e.title.toLowerCase().startsWith(CONFIG.VERPLEGING_PREFIX.toLowerCase());
+  return events.concat(volgend || [])
+    .filter(e => !isBericht(e) && !isVerj(e) && !isMenu(e) && !isZorg(e) && (e.allDay ? e.start >= startVanDag(n) : e.start > n))
+    .sort((a, b) => a.start - b.start)[0] || null;
+}
+
+// "Vandaag", "Morgen", "Zaterdag" of, vanaf een week later, "Zaterdag 2 januari"
+function dagNaam(d, n) {
+  if (d < startVanDag(n, 1)) return "Vandaag";
+  if (d < startVanDag(n, 2)) return "Morgen";
+  return DAGEN[d.getDay()] + (d < startVanDag(n, 7) ? "" : " " + d.getDate() + " " + MAANDEN[d.getMonth()]);
+}
+
+// Tekst bij een foto uit de bestandsnaam; leeg bij namen die een camera of WhatsApp zelf geeft
+function fotoTekst(naam) {
+  const t = String(naam || "").replace(/_/g, " ").replace(/\s*\(\d+\)\s*$/, "").replace(/^(\d{1,3}\s*[.\-]+\s*|0\d{1,2}\s+)/, "").replace(/\s+/g, " ").trim();
+  if (!/\p{L}{2}/u.test(t) || /\d{5}/.test(t) || /^[0-9a-f]{8}-/i.test(t)) return "";
+  if (/^(img|dsc|dscn|dscf|pxl|mvimg|vid|image|photo|foto|picture|signal|received|fb img)[ -]*\d*$/i.test(t)) return "";
+  if (/^(img|dsc|pxl|mvimg|signal|received|fb img)[ -]*\d/i.test(t) || /^(whatsapp image|screenshot|schermafbeelding|signal-)/i.test(t)) return "";
+  return t.slice(0, 60);
+}
+
 // Berichten en verjaardagen die nu gelden, als lijnen { taart, fotos, tekst } (voor onderaan het dagoverzicht en de diavoorstelling)
 function maakLijnen(n, vandaag, morgen) {
   // Berichten die nu gelden (max. MAX_BERICHTEN), het langst lopende eerst
@@ -347,6 +443,7 @@ function maakLijnen(n, vandaag, morgen) {
 function render() {
   const n = nu();
   const deel = dagdeel(n.getHours());
+  document.body.classList.toggle("avond", CONFIG.DIM_AAN && tussenUren(n.getHours(), CONFIG.DIM_VAN_UUR, CONFIG.DIM_TOT_UUR));
   const day = document.getElementById("day");
   const night = document.getElementById("night");
 
@@ -433,6 +530,11 @@ function render() {
   voorbij.forEach(e => voegToe(isZorg(e) ? "Thuisverpleging \u2713" : "Geweest \u2713", e, "past"));
   komend.forEach(e => voegToe("Vandaag", e, "today"));
   morgenLijst.forEach(e => voegToe("Morgen", e, "tomorrow"));
+  // Niets meer vandaag of morgen? Dan het eerstvolgende bezoek
+  if (!komend.length && !morgenLijst.length) {
+    const v = eerstvolgend(n);
+    if (v) voegToe(dagNaam(v.start, n), v, "tomorrow");
+  }
   const eersteMorgen = items.querySelector(".item.tomorrow");
   if (eersteMorgen) eersteMorgen.classList.add("first-tomorrow");
   // Heeft minstens één afspraak een foto? Dan schuiven de andere mee in, zodat de teksten onder elkaar staan.
@@ -560,7 +662,7 @@ async function haalWeer() {
 }
 
 // Weer ouder dan 3 uur tonen we niet meer
-function weerActueel() { return weer && Date.now() - weer.tijd < 3 * 3600 * 1000 ? weer : null; }
+function weerActueel() { return CONFIG.WEER_AAN && weer && Date.now() - weer.tijd < 3 * 3600 * 1000 ? weer : null; }
 
 // "☁ 6° bewolkt"  +  "Vandaag 3° tot 7°, 40% kans op regen"
 function weerRegels() {
@@ -602,7 +704,8 @@ function menuTekstVandaag(n) {
 
 // Diavoorstelling tonen als het binnen de uren valt en er geen afspraak in de buurt is
 function diaActief(n) {
-  if (!CONFIG.DIA_AAN || !DIA.slides.length) return false;
+  if (!CONFIG.DIA_AAN || !DIA.slides.length || CONFIG.MODUS === "agenda") return false;
+  if (CONFIG.MODUS === "foto") return true;
   const h = n.getHours();
   if (h < CONFIG.DIA_VAN_UUR || h >= CONFIG.DIA_TOT_UUR) return false;
   const voor = CONFIG.DIA_VOOR_MIN * 60000, na = CONFIG.DIA_NA_MIN * 60000;
@@ -610,11 +713,21 @@ function diaActief(n) {
   return !dichtbij;
 }
 
+// Volgorde van de foto's: de nieuwe foto eerst, en daarna telkens na DIA_NIEUW_ELKE andere foto's
+function fotoReeks() {
+  const nieuw = DIA.slides.find(s => s.nieuw), rest = DIA.slides.filter(s => s !== nieuw);
+  if (!nieuw) return rest;
+  const r = [nieuw];
+  rest.forEach((s, i) => { r.push(s); if ((i + 1) % CONFIG.DIA_NIEUW_ELKE === 0 && i < rest.length - 1) r.push(nieuw); });
+  return r;
+}
+
 function diaReeks(n) {
   const menu = menuTekstVandaag(n) ? { t: "menutekst" } : (DIA.menu ? { t: "menu" } : null);
   const r = [];
-  DIA.slides.forEach((s, i) => { r.push({ t: "foto", s }); if (menu && (i + 1) % CONFIG.DIA_MENU_ELKE === 0) r.push(menu); });
-  if (menu && DIA.slides.length % CONFIG.DIA_MENU_ELKE !== 0) r.push(menu);
+  const fotos = fotoReeks();
+  fotos.forEach((s, i) => { r.push({ t: "foto", s }); if (menu && (i + 1) % CONFIG.DIA_MENU_ELKE === 0) r.push(menu); });
+  if (menu && fotos.length % CONFIG.DIA_MENU_ELKE !== 0) r.push(menu);
   return r;
 }
 
@@ -628,6 +741,12 @@ function volgendeDia() {
   stage.innerHTML = "";
   if (item.t === "foto") {
     const img = document.createElement("img"); img.alt = ""; img.src = item.s.src; stage.append(img);
+    const tekst = CONFIG.FOTO_NAAM ? fotoTekst(item.s.naam) : "";
+    if (tekst || item.s.nieuw) {
+      const d = document.createElement("div"); d.className = "dia-naam";
+      if (item.s.nieuw) { const k = document.createElement(tekst ? "small" : "span"); k.textContent = "Nieuwe foto"; d.append(k); }
+      d.append(document.createTextNode(tekst)); stage.append(d);
+    }
   } else {
     const kop = document.createElement("div"); kop.className = "dia-kop";
     kop.textContent = "Menu van vandaag, " + DAGEN[n.getDay()].toLowerCase();
@@ -663,6 +782,8 @@ function toonDia(n) {
   // Berichten en verjaardagen blijven zichtbaar, ook tijdens de foto's
   const msg = document.getElementById("diaMsg");
   msg.innerHTML = "";
+  const v = eerstvolgend(n);
+  if (v) { const d = document.createElement("div"); d.textContent = dagNaam(v.start, n) + (v.allDay ? "" : " " + uur(v.start)) + ": " + v.title; msg.append(d); }
   maakLijnen(n, startVanDag(n), startVanDag(n, 1)).forEach(l => {
     const d = document.createElement("div");
     d.textContent = (l.taart ? "\u{1F382} " : "") + l.tekst;
