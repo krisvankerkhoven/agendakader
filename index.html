@@ -9,8 +9,8 @@
   :root {
     --bg: #f6f1e7;        /* warm gebroken wit */
     --text: #2b2a28;      /* bijna zwart */
-    --soft: #6d6a64;      /* rustig grijs voor bijzaken */
-    --accent: #2f5d50;    /* donkergroen voor "Vandaag" */
+    --soft: #4d4a44;      /* donkergrijs voor bijzaken, contrast minstens 7 op 1 */
+    --accent: #25503f;    /* donkergroen voor "Vandaag" */
     --line: #ddd4c4;
     --night-bg: #000;
     --night-text: #5a5a5a;
@@ -25,26 +25,27 @@
     overflow: hidden;
     -webkit-user-select: none; user-select: none;
   }
-  .screen { height: 100vh; width: 100vw; display: flex; flex-direction: column; padding: 6vh 6vw; }
+  .screen { height: 100vh; width: 100vw; display: flex; flex-direction: column; padding: 5vh 4vw; }
 
-  /* Dag */
+  /* Dag. Leesbaar voor wie slechter ziet (85+): geen enkele tekst onder 5vmin (40 pixels op 1280x800),
+     menu 6vmin, bezoek 7,5vmin. Past het niet, dan laat pasAan() eerst bijzaken weg en verkleint tot 85% (70% als uiterste). */
   /* Indeling: links boven dag/datum, links onderaan thuisverpleging, rechts de afspraken, onderaan over de volle breedte het bericht */
-  #day { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 1fr auto; column-gap: 6vw; row-gap: 4vh; }
+  #day { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); grid-template-rows: 1fr auto; column-gap: 4vw; row-gap: 3vh; }
   .head { grid-column: 1; grid-row: 1; align-self: start; }
   #care { grid-column: 1; grid-row: 1; align-self: end; }
   .weekday { white-space: nowrap; font-size: calc(17vmin * var(--s) * var(--w, 1)); font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
   .part { font-size: calc(10vmin * var(--s)); font-weight: 400; color: var(--soft); line-height: 1.15; margin-top: 1vh; }
-  .date { font-size: calc(5.5vmin * var(--s)); color: var(--soft); margin-top: 2vh; }
+  .date { font-size: calc(6.5vmin * var(--s)); color: var(--soft); margin-top: 2vh; }
 
   .care { display: flex; align-items: center; gap: 2.5vmin; padding: 2vh 2.2vmin; border-radius: 2vmin; background: #ece4d4; width: fit-content; max-width: 100%; }
   .care-icon { width: calc(7vmin * var(--s)); height: calc(7vmin * var(--s)); flex: 0 0 auto; }
   .care-icon svg { width: 100%; height: 100%; fill: #3f8a4f; display: block; }
   .care.done .care-icon { width: calc(5vmin * var(--s)); height: calc(5vmin * var(--s)); opacity: 0.45; }
-  .care-label { font-size: calc(3.2vmin * var(--s)); color: var(--soft); font-weight: 600; }
-  .care-text { font-size: calc(4.4vmin * var(--s)); font-weight: 600; line-height: 1.15; }
+  .care-label { font-size: calc(5vmin * var(--s)); color: var(--soft); font-weight: 600; }
+  .care-text { font-size: calc(6vmin * var(--s)); font-weight: 600; line-height: 1.15; }
   .care.done { background: none; padding-left: 0; }
   .care.done .care-text { color: var(--soft); font-weight: 400; }
-  .message { grid-column: 1 / -1; grid-row: 2; font-size: calc(6vmin * var(--s)); line-height: 1.25; border-top: 0.4vmin solid var(--line); padding-top: 3vh; }
+  .message { grid-column: 1 / -1; grid-row: 2; font-size: calc(6.5vmin * var(--s)); line-height: 1.25; border-top: 0.4vmin solid var(--line); padding-top: 3vh; }
   .message:empty { display: none; }
   .msgline { display: flex; align-items: center; gap: 2vmin; }
   .msgline + .msgline { margin-top: 1.5vh; }
@@ -53,7 +54,7 @@
   .message.bolletjes .msgline + .msgline { margin-top: 2.5vh; }
   .msgline .photo { width: calc(10vmin * var(--s)); height: calc(10vmin * var(--s)); }
   .cake { margin-right: 2vmin; }
-  .items { grid-column: 2; grid-row: 1; align-self: start; padding-top: 1.5vh; display: flex; flex-direction: column; gap: 4vh; min-width: 0; }
+  .items { grid-column: 2; grid-row: 1; align-self: start; padding-top: 1.5vh; display: flex; flex-direction: column; gap: 3.5vh; min-width: 0; }
   .item { display: flex; align-items: center; gap: 3.5vmin; }
   .photo { width: calc(14vmin * var(--s)); height: calc(14vmin * var(--s)); border-radius: 50%; object-fit: cover; flex: 0 0 auto; background: var(--line); }
   .photo.spacer { background: none; }
@@ -63,28 +64,29 @@
   .photos { display: flex; gap: 2.5vmin; margin-top: 1vh; }
   .item .itemtext .photos .photo { margin: 0; }
   .itemtext { display: flex; flex-direction: column; gap: 0.6vh; min-width: 0; }
-  .meta { font-size: calc(4.6vmin * var(--s)); line-height: 1.1; display: flex; gap: 2vmin; white-space: nowrap; }
+  .meta { font-size: calc(5.5vmin * var(--s)); line-height: 1.1; display: flex; flex-wrap: wrap; gap: 0 2vmin; }
+  .meta span { white-space: nowrap; }
   .when { font-weight: 700; color: var(--accent); }
   .when.tomorrow { color: var(--soft); }
   .time { color: var(--soft); }
-  .title { font-size: calc(6.5vmin * var(--s)); line-height: 1.1; font-weight: 600; }
+  .title { font-size: calc(6.5vmin * var(--s)); line-height: 1.15; font-weight: 600; overflow-wrap: break-word; }
   /* Voorbije afspraken van vandaag: grijs, kleiner, met vinkje */
-  .item.past { opacity: 0.55; }
-  .item.past .meta { font-size: calc(3.6vmin * var(--s)); }
+  .item.past .meta { font-size: calc(5vmin * var(--s)); }
   .item.past .when { color: var(--soft); font-weight: 600; }
-  .item.past .title { font-size: calc(4.2vmin * var(--s)); font-weight: 400; color: var(--soft); }
+  .item.past .title { font-size: calc(5.5vmin * var(--s)); font-weight: 400; color: var(--soft); }
   .item.past .photo { width: calc(9vmin * var(--s)); height: calc(9vmin * var(--s)); filter: grayscale(1); margin: 0 calc(2.5vmin * var(--s)); }
   /* Komende afspraken van vandaag: groter en voller, zodat ze eruit springen */
   .item.today .title { font-size: calc(7.5vmin * var(--s)); font-weight: 700; }
-  .item.today .meta { font-size: calc(5vmin * var(--s)); }
-  /* Maaltijd: volledig menu, dus kleiner dan een bezoek */
-  .item.eten .title { font-size: calc(5vmin * var(--s)); font-weight: 600; line-height: 1.2; }
+  .item.today .meta { font-size: calc(6vmin * var(--s)); }
+  /* Maaltijd: volledig menu, elk gerecht op een eigen lijn */
+  .item.eten .title { font-size: calc(6vmin * var(--s)); font-weight: 600; line-height: 1.2; }
   /* Afspraak van morgen: iets kleiner dan vandaag */
-  .item.tomorrow .title { font-size: calc(5.5vmin * var(--s)); }
-  .item.tomorrow .meta { font-size: calc(4vmin * var(--s)); }
+  .item.tomorrow .title { font-size: calc(6.5vmin * var(--s)); }
+  .item.tomorrow .meta { font-size: calc(5.5vmin * var(--s)); }
   .item.tomorrow .photo { width: calc(11vmin * var(--s)); height: calc(11vmin * var(--s)); margin: 0 calc(1.5vmin * var(--s)); }
 
-  .weather { font-size: calc(4.6vmin * var(--s)); color: var(--soft); margin-top: 1.5vh; line-height: 1.2; }
+  .meer { font-size: calc(5.5vmin * var(--s)); color: var(--soft); }
+  .weather { font-size: calc(5.2vmin * var(--s)); color: var(--soft); margin-top: 1.5vh; line-height: 1.2; }
   .weather .wico { margin-right: 1.5vmin; }
 
   /* Diavoorstelling op rustige momenten: foto schermvullend; met FOTO_TEKST staan dag, uur en weer eronder */
@@ -95,15 +97,15 @@
   .dia-bar { flex: 0 0 auto; padding: 2vh 4vw; background: #2b2a28; display: flex; justify-content: space-between; align-items: center; gap: 3vw; }
   .dia-dag { font-size: 6.5vmin; font-weight: 700; line-height: 1.1; white-space: nowrap; }
   .dia-uur { font-size: 6.5vmin; line-height: 1.1; color: #e8dfcc; margin-top: 0.5vh; white-space: nowrap; }
-  .dia-weer { text-align: right; font-size: 4.6vmin; line-height: 1.2; color: #e8dfcc; }
+  .dia-weer { text-align: right; font-size: 5.5vmin; line-height: 1.2; color: #e8dfcc; }
   .dia-weer .wico { margin-right: 1.5vmin; }
-  .dia-weer .klein { font-size: 3.6vmin; color: #b9b09f; margin-top: 0.5vh; }
-  .dia-msg { flex: 0 0 auto; background: #2b2a28; border-top: 0.3vmin solid #403e3a; padding: 1.2vh 4vw; font-size: 4.6vmin; line-height: 1.25; color: #e8dfcc; }
+  .dia-weer .klein { font-size: 5vmin; color: #e8dfcc; margin-top: 0.5vh; }
+  .dia-msg { flex: 0 0 auto; background: #2b2a28; border-top: 0.3vmin solid #403e3a; padding: 1.2vh 4vw; font-size: 5.5vmin; line-height: 1.25; color: #e8dfcc; }
   .dia-msg:empty { display: none; }
   .dia-msg div + div { margin-top: 0.8vh; }
 
-  .dia-naam small { display: block; font-size: 3.6vmin; font-weight: 400; color: #e8dfcc; }
-  .dia-naam { position: absolute; bottom: 2vh; left: 50%; transform: translateX(-50%); max-width: 92%; padding: 1vh 3vmin; border-radius: 1.5vmin; background: rgba(20, 19, 18, 0.78); color: #fff; font-size: 5vmin; line-height: 1.2; font-weight: 600; text-align: center; }
+  .dia-naam small { display: block; font-size: 5vmin; font-weight: 400; color: #e8dfcc; }
+  .dia-naam { position: absolute; bottom: 2vh; left: 50%; transform: translateX(-50%); max-width: 92%; padding: 1vh 3vmin; border-radius: 1.5vmin; background: rgba(20, 19, 18, 0.78); color: #fff; font-size: 6vmin; line-height: 1.2; font-weight: 600; text-align: center; }
 
   /* Nacht */
   .night { background: var(--night-bg); color: var(--night-text); justify-content: center; align-items: center; text-align: center; gap: 3vh; }
@@ -122,7 +124,7 @@
   }
 
   /* 's Avonds: donkere kleuren, zodat het scherm weinig licht geeft */
-  body.avond { --bg: #161513; --text: #cfc7b8; --soft: #8f887c; --accent: #86b3a4; --line: #38352f; }
+  body.avond { --bg: #161513; --text: #cfc7b8; --soft: #b3ab9d; --accent: #93c2b2; --line: #38352f; }
   body.avond .care { background: #24221e; }
   body.avond .care.done { background: none; }
   body.avond .photo img, body.avond img.photo { filter: brightness(0.6); }
@@ -539,7 +541,9 @@ function render() {
   partEl.textContent = CONFIG.TOON_DAGDEEL ? deel : "";
   partEl.classList.toggle("hidden", !CONFIG.TOON_DAGDEEL);
   const dateEl = document.getElementById("date");
-  dateEl.textContent = [CONFIG.TOON_DATUM ? n.getDate() + " " + MAANDEN[n.getMonth()] : "", CONFIG.TOON_KLOK ? klok(n) : ""].filter(Boolean).join(", ");
+  dateEl.innerHTML = "";
+  [CONFIG.TOON_DATUM ? n.getDate() + " " + MAANDEN[n.getMonth()] : "", CONFIG.TOON_KLOK ? klok(n) : ""].filter(Boolean)
+    .forEach(x => { const d = document.createElement("div"); d.textContent = x; dateEl.append(d); });
   const weerEl = document.getElementById("weather");
   const wr = CONFIG.WEER_OP_DAGSCHERM ? weerRegels() : null;
   weerEl.innerHTML = "";
@@ -593,7 +597,9 @@ function render() {
     const w = document.createElement("span"); w.className = "when " + klasse; w.textContent = label;
     meta.append(w);
     if (CONFIG.TOON_UUR && !e.allDay) { const tm = document.createElement("span"); tm.className = "time"; tm.textContent = uur(e.start); meta.append(tm); }
-    const t = document.createElement("div"); t.className = "title"; t.textContent = zorg ? zorgTitel(e, klasse, n) : e.title;
+    const t = document.createElement("div"); t.className = "title"; 
+    if (e.maaltijd) gerechten(e.title).forEach(g => { const d = document.createElement("div"); d.textContent = g; t.append(d); });
+    else t.textContent = zorg ? zorgTitel(e, klasse, n) : e.title;
     tekst.append(meta, t);
     if (fotos.length > 1) {
       const rij = document.createElement("div"); rij.className = "photos";
@@ -614,13 +620,19 @@ function render() {
   const eersteMorgen = items.querySelector(".item.tomorrow");
   if (eersteMorgen) eersteMorgen.classList.add("first-tomorrow");
   // Heeft minstens één afspraak een foto? Dan schuiven de andere mee in, zodat de teksten onder elkaar staan.
+  // Een maaltijd of een bezoek met meerdere foto's niet: die hebben de volle breedte nodig.
   if (items.querySelector(".item > .photo")) {
     items.querySelectorAll(".item").forEach(row => {
-      if (!row.querySelector(":scope > .photo")) { const s = document.createElement("div"); s.className = "photo spacer"; row.prepend(s); }
+      if (!row.matches(".eten") && !row.querySelector(".photo")) { const s = document.createElement("div"); s.className = "photo spacer"; row.prepend(s); }
     });
   }
   items.classList.toggle("hidden", items.children.length === 0);
   pasAan(day, items);
+}
+
+// "Tomatensoep, kip met rijst, pudding" → elk gerecht apart, met hoofdletter. Komma's tussen haakjes tellen niet.
+function gerechten(tekst) {
+  return tekst.split(/,\s+(?![^(]*\))/).map(g => g.trim()).filter(Boolean).map(g => g[0].toUpperCase() + g.slice(1));
 }
 
 // "Verjaardag: Jan (1967)" → { naam: "Jan", leeftijd: 59 }; zonder jaartal geen leeftijd
@@ -682,8 +694,8 @@ function toonZorg(lijst, n) {
   t.append(l, x); box.append(t);
 }
 
-// Past niet alles op het scherm? Dan alles stapsgewijs kleiner maken (tot 70%), en latere maaltijden weglaten.
-// Past het dan nog niet, dan valt de laatste afspraak weg (meestal die van morgen).
+// Past niet alles op het scherm? Dan eerst bijzaken weglaten en pas daarna de letters verkleinen, want die moeten
+// leesbaar blijven voor wie slechter ziet. Een bezoek van vandaag valt pas als allerlaatste weg.
 function pasAan(day, items) {
   const past = () => day.scrollHeight <= day.clientHeight + 1 && day.scrollWidth <= day.clientWidth + 1;
   const root = document.documentElement.style;
@@ -694,12 +706,26 @@ function pasAan(day, items) {
   let w = 1;
   root.setProperty("--w", w);
   while (wd.scrollWidth > wd.clientWidth + 1 && w > 0.6) { w = Math.round((w - 0.03) * 100) / 100; root.setProperty("--w", w); }
-  while (!past() && s > 0.85) { s = Math.round((s - 0.05) * 100) / 100; root.setProperty("--s", s); }
-  // Liever een latere maaltijd weglaten dan de letters nog kleiner maken of een bezoek laten vallen
-  while (!past() && items.querySelectorAll(".item.eten").length > 1) { const m = items.querySelectorAll(".item.eten"); m[m.length - 1].remove(); }
-  while (!past() && s > 0.7) { s = Math.round((s - 0.05) * 100) / 100; root.setProperty("--s", s); }
-  while (!past() && items.querySelector(".item.past")) items.querySelector(".item.past").remove();
-  while (!past() && items.children.length > 1) items.lastElementChild.remove();
+  const kleiner = tot => { while (!past() && s > tot) { s = Math.round((s - 0.05) * 100) / 100; root.setProperty("--s", s); } };
+  const weg = (kies, over) => { let l; while (!past() && (l = items.querySelectorAll(kies)).length > over) l[l.length - 1].remove(); };
+  kleiner(0.95);
+  weg(".item.past", 0);
+  weg(".item.eten", 1);
+  const weerLang = document.querySelector("#weather div");
+  if (!past() && weerLang) weerLang.remove();
+  kleiner(0.85);
+  if (items.querySelector(".item.today")) weg(".item.tomorrow", 0);
+  // Heel drukke dag: de laatste bezoeken komen later op de dag vanzelf in beeld, hier staat enkel hoeveel er nog volgen
+  const bezoeken = () => items.querySelectorAll(".item.today:not(.eten)");
+  if (!past() && bezoeken().length > 1) {
+    const rest = document.createElement("div"); rest.className = "meer"; items.append(rest);
+    for (let n = 1; !past() && bezoeken().length > 1; n++) {
+      const l = bezoeken(); l[l.length - 1].remove();
+      rest.textContent = "Daarna nog " + n + (n === 1 ? " afspraak" : " afspraken") + " vandaag";
+    }
+  }
+  kleiner(0.7);
+  weg(".item", 1);
 }
 
 // ===== Weer van vandaag (Open-Meteo) =====
