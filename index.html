@@ -579,6 +579,8 @@ function render() {
   const bezoek = vandaagAlles.filter(e => e.end > n).slice(0, CONFIG.MAX_VANDAAG);
   // De eerstvolgende maaltijd staat er altijd bij, de andere enkel als er plaats is naast het bezoek
   const eten = maaltijden(n).filter(m => m.end > n).slice(0, Math.max(1, CONFIG.MAX_VANDAAG - bezoek.length));
+  // Na het avondeten: het menu van morgen
+  const etenMorgen = !eten.length && n.getHours() >= CONFIG.AVONDETEN_UUR ? maaltijden(morgen).map(m => Object.assign(m, { label: m.label + " morgen" })) : [];
   const komend = bezoek.concat(eten).sort((a, b) => a.start - b.start);
   const plaats = CONFIG.MAX_VANDAAG - komend.length;
   const voorbij = plaats > 0 ? vandaagAlles.filter(e => e.end <= n).slice(-plaats) : [];
@@ -611,7 +613,7 @@ function render() {
   };
   voorbij.forEach(e => voegToe(isZorg(e) ? "Thuisverpleging \u2713" : "Geweest \u2713", e, "past"));
   komend.forEach(e => voegToe(e.label || "Vandaag", e, e.maaltijd ? "today eten" : "today"));
-  morgenLijst.forEach(e => voegToe("Morgen", e, "tomorrow"));
+  morgenLijst.concat(etenMorgen).sort((a, b) => a.start - b.start).forEach(e => voegToe(e.label || "Morgen", e, e.maaltijd ? "eten" : "tomorrow"));
   // Niets meer vandaag of morgen? Dan het eerstvolgende bezoek
   if (!bezoek.length && !morgenLijst.length) {
     const v = eerstvolgend(n);
@@ -803,7 +805,7 @@ async function haalDia() {
   DIA.bezig = false;
 }
 
-// Maaltijden van vandaag uit het weekmenu als afspraken: "Lunch om 12 uur", met eronder de volledige tekst.
+// Maaltijden van de dag van n uit het weekmenu als afspraken: "Lunch om 12 uur", met eronder de volledige tekst.
 // Een agenda-afspraak "Menu: ..." gaat voor op de lunch uit het weekmenu. Een maaltijd zonder gekend gerecht valt weg.
 function maaltijden(n) {
   if (!CONFIG.MAALTIJDEN) return [];
