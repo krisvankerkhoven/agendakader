@@ -10,7 +10,7 @@
  */
 
 // Verschijnt in de Sheet bij Status, zodat je ziet of de nieuwste versie echt in gebruik is
-const SCRIPT_VERSIE = '27 december 2026, versie 6';
+const SCRIPT_VERSIE = '27 december 2026, versie 7';
 
 // Agenda-ID: Google Agenda > instellingen van de agenda > "Agenda integreren" > Agenda-ID
 const AGENDA_ID = 'PLAK_HIER_DE_AGENDA_ID@group.calendar.google.com';
@@ -321,6 +321,7 @@ function dia() {
 }
 
 // Weekmenu van het rusthuis: zoekt op de pagina naar de afbeelding van deze week (bv. .../week-52.png).
+// Op zondag ook naar die van volgende week, want 's avonds toont het kader het menu van morgen.
 // Vindt het script geen afbeelding voor de huidige week, dan geeft het niets terug (liever geen menu dan een oud menu).
 // Bewaart hoe het met het weekmenu staat, voor het blad Status, en zet het in het logboek
 function menuStatus(tekst) {
@@ -333,15 +334,22 @@ function menu() {
     const r = UrlFetchApp.fetch(MENU_PAGINA, { muteHttpExceptions: true, followRedirects: true });
     if (r.getResponseCode() !== 200) { menuStatus('pagina van het rusthuis gaf fout ' + r.getResponseCode()); return null; }
     const html = r.getContentText();
-    const week = isoWeek(new Date());
+    const nu = new Date();
+    const morgen = new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() + 1);
+    const week = isoWeek(nu), volgende = isoWeek(morgen);
     const re = /(?:https?:)?(?:\/\/(?:www\.)?zorg-saam\.be)?(\/public\/[^"'\s)<>]*?week[-_ ]?0*(\d{1,2})[^"'\s)<>]*?\.(?:png|jpe?g|webp))/gi;
-    let m, gevonden = null;
+    const online = {};   // weeknummer -> adres van de afbeelding
+    let m;
     while ((m = re.exec(html)) !== null) {
-      Logger.log('Menu-afbeelding gevonden: ' + m[1]);
-      if (parseInt(m[2], 10) === week) { gevonden = m[1]; break; }
+      const nr = parseInt(m[2], 10);
+      if (!online[nr]) { online[nr] = MENU_SITE + m[1].replace(/ /g, '%20'); Logger.log('Menu-afbeelding gevonden: ' + m[1]); }
     }
-    if (!gevonden) { menuStatus('geen menu gevonden voor week ' + week); return null; }
-    return { week: week, dagen: menuDagen(MENU_SITE + gevonden.replace(/ /g, '%20')) };
+    const deze = online[week] ? menuDagen(online[week], nu, 'MENU_WEEK') : null;
+    if (!online[week]) menuStatus('geen menu gevonden voor week ' + week);
+    if (volgende === week) return deze && { week: week, dagen: deze };
+    const straks = online[volgende] ? menuDagen(online[volgende], morgen, 'MENU_WEEK_VOLGEND') : null;
+    if (!online[volgende]) menuStatus('week ' + week + (deze ? ' gelezen' : ' niet gevonden') + ', week ' + volgende + ' staat nog niet online');
+    return deze || straks ? { week: week, dagen: Object.assign({}, deze, straks) } : null;
   } catch (err) {
     menuStatus('ophalen mislukt: ' + String(err).slice(0, 150));
     return null;
@@ -352,13 +360,16 @@ function menu() {
 // De sleutel wordt enkel gebruikt als de afbeelding veranderd is, dus normaal één keer per week. De afbeelding zelf
 // vergelijken we één keer per dag, voor als het rusthuis iets verbetert. Mislukt het lezen, dan wachten we 3 uur.
 const MENU_WACHT_UREN = 3;
-function menuDagen(url) {
+// Bewaart onder `vak`: MENU_WEEK voor deze week, MENU_WEEK_VOLGEND voor volgende week. `dag` is een dag uit die week.
+function menuDagen(url, dag, vak) {
   const props = PropertiesService.getScriptProperties();
   const vandaag = datumSleutel(new Date());
-  let m = {};
-  try { m = JSON.parse(props.getProperty('MENU_WEEK') || '{}'); } catch (err) { /* onleesbaar: opnieuw beginnen */ }
+  const lees = function (v) { try { return JSON.parse(props.getProperty(v) || '{}'); } catch (err) { return {}; } };
+  let m = lees(vak);
+  if (m.url !== url && lees('MENU_WEEK_VOLGEND').url === url) m = lees('MENU_WEEK_VOLGEND');   // zondag al gelezen
   const bekend = m.url === url ? m.dagen || {} : {};
-  if (m.url === url && m.op === vandaag) return bekend;
+  const klaar = function (d) { menuStatus(Object.keys(d).length + ' dagen gelezen, tot ' + (Object.keys(d).sort().pop() || '?').split('-').reverse().slice(0, 2).join('/')); };
+  if (m.url === url && m.op === vandaag) { klaar(bekend); return bekend; }
   const sleutel = props.getProperty('GEMINI_SLEUTEL');
   if (!sleutel) { menuStatus('niet gelezen, GEMINI_SLEUTEL ontbreekt bij de scripteigenschappen'); return bekend; }
   if (Date.now() - Number(props.getProperty('MENU_MISLUKT') || 0) < MENU_WACHT_UREN * 3600000) return bekend;
@@ -372,15 +383,15 @@ function menuDagen(url) {
   if (dagen) {
     Logger.log('Menu-afbeelding niet veranderd, sleutel niet gebruikt');
   } else {
-    dagen = leesMenu(blob, sleutel);
+    dagen = leesMenu(blob, sleutel, dag);
     if (!dagen) {
       props.setProperty('MENU_MISLUKT', String(Date.now()));
       menuStatus('lezen mislukt, nieuwe poging na ' + MENU_WACHT_UREN + ' uur');
       return bekend;
     }
   }
-  menuStatus(Object.keys(dagen).length + ' dagen van deze week gelezen');
-  props.setProperty('MENU_WEEK', JSON.stringify({ url: url, op: vandaag, kenmerk: kenmerk, dagen: dagen }));
+  klaar(dagen);
+  props.setProperty(vak, JSON.stringify({ url: url, op: vandaag, kenmerk: kenmerk, dagen: dagen }));
   return dagen;
 }
 
@@ -388,7 +399,7 @@ function md5(tekst) {
   return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, tekst, Utilities.Charset.UTF_8));
 }
 
-function leesMenu(blob, sleutel) {
+function leesMenu(blob, sleutel, dag) {
   const vraag = JSON.stringify({ contents: [{ parts: [
     { inline_data: { mime_type: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) } }, { text: MENU_VRAAG }] }] });
   for (let i = 0; i < MENU_MODELLEN.length; i++) {
@@ -396,7 +407,7 @@ function leesMenu(blob, sleutel) {
       const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + MENU_MODELLEN[i] + ':generateContent',
         { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': sleutel }, payload: vraag, muteHttpExceptions: true });
       if (r.getResponseCode() !== 200) { Logger.log(MENU_MODELLEN[i] + ' gaf ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200)); continue; }
-      const dagen = menuUitAntwoord(JSON.parse(r.getContentText()), new Date());
+      const dagen = menuUitAntwoord(JSON.parse(r.getContentText()), dag);
       if (Object.keys(dagen).length) return dagen;
       Logger.log(MENU_MODELLEN[i] + ' vond geen gerechten voor deze week');
     } catch (err) { Logger.log(MENU_MODELLEN[i] + ' mislukt: ' + err); }
@@ -404,7 +415,7 @@ function leesMenu(blob, sleutel) {
   return null;
 }
 
-// Houdt enkel de dagen van de huidige week over, zodat een oud menu nooit op het scherm komt
+// Houdt enkel de dagen van de week van `nu` over, zodat een oud menu nooit op het scherm komt
 function menuUitAntwoord(antwoord, nu) {
   const tekst = antwoord.candidates[0].content.parts.map(function (p) { return p.thought ? '' : p.text || ''; }).join('');
   const alles = JSON.parse(tekst.slice(tekst.indexOf('{'), tekst.lastIndexOf('}') + 1));
