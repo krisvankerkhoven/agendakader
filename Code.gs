@@ -9,6 +9,9 @@
  * diavoorstelling (tweede map) en de maaltijden van elke dag uit het weekmenu van het rusthuis.
  */
 
+// Verschijnt in de Sheet bij Status, zodat je ziet of de nieuwste versie echt in gebruik is
+const SCRIPT_VERSIE = '27 december 2026, versie 5';
+
 // Agenda-ID: Google Agenda > instellingen van de agenda > "Agenda integreren" > Agenda-ID
 const AGENDA_ID = 'PLAK_HIER_DE_AGENDA_ID@group.calendar.google.com';
 
@@ -46,10 +49,10 @@ function doGet(e) {
     return json({ slides: dia(), menu: menu(), generated: new Date().toISOString() });
   }
 
-  if (e && e.parameter && e.parameter.kader === '1') meldStatus(e.parameter);
-
+  const kader = e && e.parameter && e.parameter.kader === '1' ? e.parameter : null;
   const agenda = CalendarApp.getCalendarById(AGENDA_ID);
   if (!agenda) {
+    if (kader) meldStatus(kader, 'Agenda niet gevonden');
     return json({ error: 'Agenda niet gevonden. Controleer AGENDA_ID.' });
   }
 
@@ -60,6 +63,7 @@ function doGet(e) {
   einde.setDate(einde.getDate() + 2);
 
   const events = agenda.getEvents(begin, einde).map(alsGegevens);
+  if (kader) meldStatus(kader, events.length + ' vandaag en morgen, berichten en verjaardagen inbegrepen');
 
   // Eerstvolgende bezoek na morgen, zodat er op stille dagen iets is om naar uit te kijken
   const ver = new Date(begin);
@@ -173,15 +177,18 @@ function leesSheet() {
 }
 
 // Het kader meldt zich bij elke ophaalbeurt. Alleen eenvoudige tekens, zodat niemand een formule in de Sheet kan zetten.
-function meldStatus(p) {
+function meldStatus(p, afspraken) {
   try {
     const props = PropertiesService.getScriptProperties();
     props.setProperty('LAATSTE_CONTACT', String(Date.now()));
     const id = props.getProperty('INSTELLINGEN_ID');
     if (!id) return;
     const schoon = function (t) { return String(t || '').replace(/[^A-Za-z0-9 .]/g, '').slice(0, 40); };
-    SpreadsheetApp.openById(id).getSheetByName('Status').getRange(1, 2, 4, 1).setValues([
-      [new Date()], [schoon(p.scherm)], [schoon(p.browser)], [schoon(p.toont)]]);
+    SpreadsheetApp.openById(id).getSheetByName('Status').getRange(1, 1, 7, 2).setValues([
+      ['Laatste contact met het kader', Utilities.formatDate(new Date(), 'Europe/Brussels', "dd/MM 'om' HH:mm")],
+      ['Schermgrootte', schoon(p.scherm)], ['Browserversie', schoon(p.browser)], ['Toont nu', schoon(p.toont)],
+      ['Versie van het script', SCRIPT_VERSIE], ['Afspraken', afspraken],
+      ['Weekmenu', props.getProperty('MENU_STATUS') || 'nog niet opgevraagd']]);
   } catch (err) { Logger.log('Status niet bewaard: ' + err); }
 }
 
@@ -311,10 +318,16 @@ function dia() {
 
 // Weekmenu van het rusthuis: zoekt op de pagina naar de afbeelding van deze week (bv. .../week-52.png).
 // Vindt het script geen afbeelding voor de huidige week, dan geeft het niets terug (liever geen menu dan een oud menu).
+// Bewaart hoe het met het weekmenu staat, voor het blad Status, en zet het in het logboek
+function menuStatus(tekst) {
+  Logger.log('Weekmenu: ' + tekst);
+  PropertiesService.getScriptProperties().setProperty('MENU_STATUS', Utilities.formatDate(new Date(), 'Europe/Brussels', "dd/MM 'om' HH:mm") + ': ' + tekst);
+}
+
 function menu() {
   try {
     const r = UrlFetchApp.fetch(MENU_PAGINA, { muteHttpExceptions: true, followRedirects: true });
-    if (r.getResponseCode() !== 200) { Logger.log('Menupagina gaf ' + r.getResponseCode()); return null; }
+    if (r.getResponseCode() !== 200) { menuStatus('pagina van het rusthuis gaf fout ' + r.getResponseCode()); return null; }
     const html = r.getContentText();
     const week = isoWeek(new Date());
     const re = /(?:https?:)?(?:\/\/(?:www\.)?zorg-saam\.be)?(\/public\/[^"'\s)<>]*?week[-_ ]?0*(\d{1,2})[^"'\s)<>]*?\.(?:png|jpe?g|webp))/gi;
@@ -323,10 +336,10 @@ function menu() {
       Logger.log('Menu-afbeelding gevonden: ' + m[1]);
       if (parseInt(m[2], 10) === week) { gevonden = m[1]; break; }
     }
-    if (!gevonden) { Logger.log('Geen menu gevonden voor week ' + week); return null; }
+    if (!gevonden) { menuStatus('geen menu gevonden voor week ' + week); return null; }
     return { week: week, dagen: menuDagen(MENU_SITE + gevonden.replace(/ /g, '%20')) };
   } catch (err) {
-    Logger.log('Menu ophalen mislukt: ' + err);
+    menuStatus('ophalen mislukt: ' + String(err).slice(0, 150));
     return null;
   }
 }
@@ -343,11 +356,11 @@ function menuDagen(url) {
   const bekend = m.url === url ? m.dagen || {} : {};
   if (m.url === url && m.op === vandaag) return bekend;
   const sleutel = props.getProperty('GEMINI_SLEUTEL');
-  if (!sleutel) { Logger.log('Weekmenu niet gelezen: GEMINI_SLEUTEL ontbreekt bij de scripteigenschappen'); return bekend; }
+  if (!sleutel) { menuStatus('niet gelezen, GEMINI_SLEUTEL ontbreekt bij de scripteigenschappen'); return bekend; }
   if (Date.now() - Number(props.getProperty('MENU_MISLUKT') || 0) < MENU_WACHT_UREN * 3600000) return bekend;
 
   const beeld = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-  if (beeld.getResponseCode() !== 200) { Logger.log('Menu-afbeelding gaf ' + beeld.getResponseCode()); return bekend; }
+  if (beeld.getResponseCode() !== 200) { menuStatus('afbeelding gaf fout ' + beeld.getResponseCode()); return bekend; }
   const blob = beeld.getBlob();
   // De vraag telt mee: verandert die in een nieuwe versie van het script, dan lezen we ook opnieuw
   const kenmerk = md5(Utilities.base64Encode(blob.getBytes()) + MENU_VRAAG);
@@ -356,9 +369,13 @@ function menuDagen(url) {
     Logger.log('Menu-afbeelding niet veranderd, sleutel niet gebruikt');
   } else {
     dagen = leesMenu(blob, sleutel);
-    if (!dagen) { props.setProperty('MENU_MISLUKT', String(Date.now())); return bekend; }
-    Logger.log('Weekmenu gelezen');
+    if (!dagen) {
+      props.setProperty('MENU_MISLUKT', String(Date.now()));
+      menuStatus('lezen mislukt, nieuwe poging na ' + MENU_WACHT_UREN + ' uur');
+      return bekend;
+    }
   }
+  menuStatus(Object.keys(dagen).length + ' dagen van deze week gelezen');
   props.setProperty('MENU_WEEK', JSON.stringify({ url: url, op: vandaag, kenmerk: kenmerk, dagen: dagen }));
   return dagen;
 }

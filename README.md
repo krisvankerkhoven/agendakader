@@ -117,15 +117,17 @@ De browsermotor van het kader moet recent genoeg zijn. Een getest kader met Andr
 
 ### 4.3 Webview Kiosk installeren en instellen
 
-1. Download op de pc de APK van [Webview Kiosk op F-Droid](https://f-droid.org/packages/uk.nktnet.webviewkiosk/) (de bovenste versie, **Download APK**). Zet het bestand in de map `platform-tools` en hernoem het naar `kiosk.apk`.
+1. Download op de pc de APK van [Webview Kiosk op F-Droid](https://f-droid.org/packages/uk.nktnet.webviewkiosk/) (de bovenste versie, **Download APK**, ongeveer 5 MB; niet **Download F-Droid**). Zet het bestand in de map `platform-tools` en hernoem het naar `kiosk.apk`.
 2. Installeer het: `adb install kiosk.apk`. Je ziet `Success`.
 3. Zet de wifi van het huis op het kader: `adb shell am start -a android.settings.WIFI_SETTINGS`. De wifi die je in Frameo instelde, geldt niet altijd voor andere apps.
 4. Open Webview Kiosk: `adb shell monkey -p uk.nktnet.webviewkiosk -c android.intent.category.LAUNCHER 1`.
-5. Tik rechtsboven op **⋮ → Settings → Web Content → Home URL**. Tik in het veld en wis wat er staat. Laat de pc het adres van je scherm intypen:
+5. Open het adres van je scherm vanaf de pc:
 
    ```text
-   adb shell input text "https://JOUWNAAM.github.io/agendakader/?data=JOUW_GEGEVENSADRES"
+   adb shell am start -n uk.nktnet.webviewkiosk/.MainActivity -a android.intent.action.VIEW -d "https://JOUWNAAM.github.io/agendakader/?data=JOUW_GEGEVENSADRES"
    ```
+
+   Tik daarna rechtsboven op **⋮ → Settings → Web Content → Home URL**, dan op **Use the current URL** en **Save**.
 
 6. Zet bij **Appearance** de **Address Bar Mode** en de **Floating Toolbar Mode** op **Hidden**. Zet bij **Device** het scherm aan houden aan, als die optie er is.
 
@@ -177,7 +179,7 @@ Alle tijden en duren staan bovenaan `index.html` in `CONFIG`. Na een wijziging i
 Voer in Apps Script `maakInstellingen` uit. Dat maakt de Google Sheet *Agendakader instellingen* in je Drive; het adres staat in het logboek. Wat je daar wijzigt, neemt het kader binnen ongeveer 5 minuten over, waar je ook bent.
 
 - **Instellingen**: modus, uren en duur van de foto's, weer, nachtscherm en standaardbericht. Een ongeldige waarde wordt genegeerd. Verhoog `HERLAAD` om de pagina opnieuw te laden.
-- **Status**: wanneer het kader zich het laatst meldde. Is dat langer dan een kwartier geleden, dan staat het uit of heeft het geen internet. Herkent de pagina het kader niet, zet dan `kader=1&` vlak na het vraagteken in het adres.
+- **Status**: wanneer het kader zich het laatst meldde, welke versie van het script in gebruik is, hoeveel afspraken het vindt en of het weekmenu gelezen is. Is het laatste contact langer dan een kwartier geleden, dan staat het uit of heeft het geen internet. Herkent de pagina het kader niet, zet dan `kader=1&` vlak na het vraagteken in het adres.
 
 - **Mail bij uitval**: meldt het kader zich 3 uur niet, dan krijg je een mail, en nog een als het terug is. Pas dat aan met `ALARM_NA_UREN` en `ALARM_MAIL`. Google controleert elk uur.
 
