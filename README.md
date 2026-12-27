@@ -67,7 +67,7 @@ Maak een aparte agenda voor het Agendakader, zodat er niets uit je eigen agenda 
 4. Maak in [Google Drive](https://drive.google.com) een map voor de foto's, bijvoorbeeld *Agendakader foto's*. Het laatste stuk van het adres van de map (na `/folders/`) is de **map-ID**. Noteer die ook.
 5. Deel de map met de familie als **Bewerker**, zodat ze zelf een foto kunnen toevoegen.
 
-Een foto krijgt als bestandsnaam de naam zoals die in de agenda staat: `Jan.jpg` hoort bij *Jan komt langs*. Kies een foto van het gezicht, liefst kleiner dan 500 KB; foto's boven 1,5 MB worden overgeslagen.
+Een foto krijgt als bestandsnaam de naam zoals die in de agenda staat: `Jan.jpg` hoort bij *Jan komt langs*. Kies een foto van het gezicht, liefst kleiner dan 500 KB; grotere foto's verkleint het script zelf. Komen er meerdere mensen (`Jan en Lies komen langs`), dan staat ieders foto apart naast elkaar, tot vier.
 
 ## Stap 2: het script
 
@@ -117,15 +117,17 @@ De browsermotor van het kader moet recent genoeg zijn. Een getest kader met Andr
 
 ### 4.3 Webview Kiosk installeren en instellen
 
-1. Download op de pc de APK van [Webview Kiosk op F-Droid](https://f-droid.org/packages/uk.nktnet.webviewkiosk/) (de bovenste versie, **Download APK**). Zet het bestand in de map `platform-tools` en hernoem het naar `kiosk.apk`.
+1. Download op de pc de APK van [Webview Kiosk op F-Droid](https://f-droid.org/packages/uk.nktnet.webviewkiosk/) (de bovenste versie, **Download APK**, ongeveer 5 MB; niet **Download F-Droid**). Zet het bestand in de map `platform-tools` en hernoem het naar `kiosk.apk`.
 2. Installeer het: `adb install kiosk.apk`. Je ziet `Success`.
 3. Zet de wifi van het huis op het kader: `adb shell am start -a android.settings.WIFI_SETTINGS`. De wifi die je in Frameo instelde, geldt niet altijd voor andere apps.
 4. Open Webview Kiosk: `adb shell monkey -p uk.nktnet.webviewkiosk -c android.intent.category.LAUNCHER 1`.
-5. Tik rechtsboven op **⋮ → Settings → Web Content → Home URL**. Tik in het veld en wis wat er staat. Laat de pc het adres van je scherm intypen:
+5. Open het adres van je scherm vanaf de pc:
 
    ```text
-   adb shell input text "https://JOUWNAAM.github.io/agendakader/?data=JOUW_GEGEVENSADRES"
+   adb shell am start -n uk.nktnet.webviewkiosk/.MainActivity -a android.intent.action.VIEW -d "https://JOUWNAAM.github.io/agendakader/?data=JOUW_GEGEVENSADRES"
    ```
+
+   Tik daarna rechtsboven op **⋮ → Settings → Web Content → Home URL**, dan op **Use the current URL** en **Save**.
 
 6. Zet bij **Appearance** de **Address Bar Mode** en de **Floating Toolbar Mode** op **Hidden**. Zet bij **Device** het scherm aan houden aan, als die optie er is.
 
@@ -177,7 +179,7 @@ Alle tijden en duren staan bovenaan `index.html` in `CONFIG`. Na een wijziging i
 Voer in Apps Script `maakInstellingen` uit. Dat maakt de Google Sheet *Agendakader instellingen* in je Drive; het adres staat in het logboek. Wat je daar wijzigt, neemt het kader binnen ongeveer 5 minuten over, waar je ook bent.
 
 - **Instellingen**: modus, uren en duur van de foto's, weer, nachtscherm en standaardbericht. Een ongeldige waarde wordt genegeerd. Verhoog `HERLAAD` om de pagina opnieuw te laden.
-- **Status**: wanneer het kader zich het laatst meldde. Is dat langer dan een kwartier geleden, dan staat het uit of heeft het geen internet. Herkent de pagina het kader niet, zet dan `kader=1&` vlak na het vraagteken in het adres.
+- **Status**: wanneer het kader zich het laatst meldde, welke versie van het script in gebruik is, hoeveel afspraken het vindt en of het weekmenu gelezen is. Is het laatste contact langer dan een kwartier geleden, dan staat het uit of heeft het geen internet. Herkent de pagina het kader niet, zet dan `kader=1&` vlak na het vraagteken in het adres.
 
 - **Mail bij uitval**: meldt het kader zich 3 uur niet, dan krijg je een mail, en nog een als het terug is. Pas dat aan met `ALARM_NA_UREN` en `ALARM_MAIL`. Google controleert elk uur.
 
@@ -195,6 +197,6 @@ Wifi, het toestel herstarten en de kiosk-app zelf kun je hiermee niet regelen.
 | Kader blijft hangen op het Frameo-logo | Er is geen startscherm. Start Webview Kiosk met het `monkey`-commando uit 4.3 en maak het opnieuw het startscherm (4.4). |
 | Scherm blijft leeg; het gegevensadres toont in een browser *Agenda niet gevonden* | De Agenda-ID in het script klopt niet, of het script draait onder een account zonder toegang tot die agenda. |
 | Nieuwe afspraak verschijnt niet | 5 minuten wachten; controleren of ze in de agenda van het scherm staat en niet in de eigen agenda. |
-| Foto verschijnt niet | De bestandsnaam moet de naam uit de titel zijn (`Jan.jpg`) en kleiner dan 1,5 MB. |
+| Foto verschijnt niet | De bestandsnaam moet de naam uit de titel zijn (`Jan.jpg`) en de foto moet in de map met portretten staan, niet in een submap. |
 | Scherm hangt of toont iets vreemds | Aan/uit-knop ingedrukt houden → **Opnieuw opstarten**. Zo kan de familie het zelf oplossen, zonder pc. |
 | Kader gaat niet vanzelf aan na een lange stroompanne | Het kader heeft een kleine batterij; is die leeg, druk dan één keer op de aan/uit-knop. |
