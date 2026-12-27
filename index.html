@@ -223,8 +223,12 @@ const CONFIG = {
   DIA_MENU_ELKE: 6,          // na hoeveel foto's de agenda (met de lunch) even terugkomt
   DIA_OPNIEUW_MIN: 60,       // foto's en menu opnieuw ophalen na zoveel minuten
   MENU_PREFIX: "Menu:",      // agenda-titel die hiermee begint = menu van die dag (hele dag), gaat voor op het weekmenu
-  LUNCH_UUR: 12,             // het menu staat in de agenda als "Lunch (...)" op dit uur
-  LUNCH_VOOR_MIN: 30,        // geen foto's vanaf zoveel minuten voor de lunch
+  MAALTIJDEN: true,          // ontbijt, lunch en avondeten uit het weekmenu als afspraken tonen
+  ONTBIJT_UUR: 8,
+  LUNCH_UUR: 12,
+  AVONDETEN_UUR: 17,
+  MAALTIJD_VOOR_MIN: 30,     // geen foto's vanaf zoveel minuten voor een maaltijd...
+  MAALTIJD_DUUR_MIN: 30,     // ...tot zoveel minuten na het begin; dan verdwijnt de maaltijd uit de agenda
 
   NACHT_GROOT: "Het is nacht.",
   NACHT_KLEIN: "Je kunt rustig verder slapen.",
@@ -243,7 +247,8 @@ const VANOP_AFSTAND = {
   DIA_SECONDEN: [5, 3600], DIA_MENU_SECONDEN: [5, 3600], DIA_MENU_ELKE: [1, 100],
   DIA_NIEUW_ELKE: [1, 100], DIM_AAN: "janee", DIM_VAN_UUR: [0, 24], DIM_TOT_UUR: [0, 24],
   AFTELLEN: "janee", AFTEL_DAGEN: [1, 14], FEESTDAGEN: "janee",
-  FOTO_TEKST: "janee", TOON_KLOK: "janee", LUNCH_UUR: [0, 23], LUNCH_VOOR_MIN: [0, 240],
+  FOTO_TEKST: "janee", TOON_KLOK: "janee", MAALTIJDEN: "janee", ONTBIJT_UUR: [0, 23], LUNCH_UUR: [0, 23],
+  AVONDETEN_UUR: [0, 23], MAALTIJD_VOOR_MIN: [0, 240], MAALTIJD_DUUR_MIN: [0, 240],
   FOTO_NAAM: "janee", VOLGEND_BEZOEK: "janee",
   WEER_AAN: "janee", TOON_NACHTSCHERM: "janee", NACHT: [0, 24], OCHTEND: [0, 24],
   STANDAARD_BERICHT: "tekst"
@@ -564,10 +569,11 @@ function render() {
   toonZorg(staand ? [] : events.filter(e => isZorg(e) && opDag(e, vandaag)).sort((a, b) => a.start - b.start), n);
   const gewoon = events.filter(e => !isBericht(e) && !isVerj(e) && !isMenu(e) && (staand ? !(isZorg(e) && !opDag(e, vandaag)) : !isZorg(e))).sort((a, b) => a.start - b.start);
   const vandaagAlles = gewoon.filter(e => opDag(e, vandaag));
-  const lunch = lunchVandaag(n);
   const bezoek = vandaagAlles.filter(e => e.end > n).slice(0, CONFIG.MAX_VANDAAG);
-  const komend = lunch && lunch.end > n ? bezoek.concat(lunch).sort((a, b) => a.start - b.start) : bezoek;
-  const plaats = CONFIG.MAX_VANDAAG - bezoek.length;
+  // De eerstvolgende maaltijd staat er altijd bij, de andere enkel als er plaats is naast het bezoek
+  const eten = maaltijden(n).filter(m => m.end > n).slice(0, Math.max(1, CONFIG.MAX_VANDAAG - bezoek.length));
+  const komend = bezoek.concat(eten).sort((a, b) => a.start - b.start);
+  const plaats = CONFIG.MAX_VANDAAG - komend.length;
   const voorbij = plaats > 0 ? vandaagAlles.filter(e => e.end <= n).slice(-plaats) : [];
   const morgenLijst = gewoon.filter(e => opDag(e, morgen) && !opDag(e, vandaag)).slice(0, CONFIG.MAX_MORGEN);
 
@@ -576,7 +582,7 @@ function render() {
   const voegToe = (label, e, klasse) => {
     const row = document.createElement("div"); row.className = "item " + klasse;
     const zorg = isZorg(e);
-    const fotos = zorg || e.lunch ? [] : fotosVoor(e.title);
+    const fotos = zorg || e.maaltijd ? [] : fotosVoor(e.title);
     if (zorg) { const c = document.createElement("div"); c.className = "photo cross"; c.innerHTML = KRUIS; row.append(c); }
     else if (fotos.length === 1) { const img = document.createElement("img"); img.className = "photo"; img.src = fotos[0]; img.alt = ""; row.append(img); }
     else if (fotos.length === 2) {
@@ -596,7 +602,7 @@ function render() {
     items.append(row);
   };
   voorbij.forEach(e => voegToe(isZorg(e) ? "Thuisverpleging \u2713" : "Geweest \u2713", e, "past"));
-  komend.forEach(e => voegToe("Vandaag", e, "today"));
+  komend.forEach(e => voegToe("Vandaag", e, e.maaltijd ? "today eten" : "today"));
   morgenLijst.forEach(e => voegToe("Morgen", e, "tomorrow"));
   // Niets meer vandaag of morgen? Dan het eerstvolgende bezoek
   if (!bezoek.length && !morgenLijst.length) {
@@ -674,7 +680,7 @@ function toonZorg(lijst, n) {
   t.append(l, x); box.append(t);
 }
 
-// Past niet alles op het scherm? Dan alles stapsgewijs kleiner maken (tot 70%).
+// Past niet alles op het scherm? Dan alles stapsgewijs kleiner maken (tot 70%), en latere maaltijden weglaten.
 // Past het dan nog niet, dan valt de laatste afspraak weg (meestal die van morgen).
 function pasAan(day, items) {
   const past = () => day.scrollHeight <= day.clientHeight + 1 && day.scrollWidth <= day.clientWidth + 1;
@@ -686,6 +692,9 @@ function pasAan(day, items) {
   let w = 1;
   root.setProperty("--w", w);
   while (wd.scrollWidth > wd.clientWidth + 1 && w > 0.6) { w = Math.round((w - 0.03) * 100) / 100; root.setProperty("--w", w); }
+  while (!past() && s > 0.85) { s = Math.round((s - 0.05) * 100) / 100; root.setProperty("--s", s); }
+  // Liever een latere maaltijd weglaten dan de letters nog kleiner maken of een bezoek laten vallen
+  while (!past() && items.querySelectorAll(".item.eten").length > 1) { const m = items.querySelectorAll(".item.eten"); m[m.length - 1].remove(); }
   while (!past() && s > 0.7) { s = Math.round((s - 0.05) * 100) / 100; root.setProperty("--s", s); }
   while (!past() && items.querySelector(".item.past")) items.querySelector(".item.past").remove();
   while (!past() && items.children.length > 1) items.lastElementChild.remove();
@@ -757,27 +766,26 @@ async function haalDia() {
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     DIA.slides = (j.slides || []).filter(x => x && x.src);
-    DIA.menu = (j.menu && j.menu.dagen) || {};   // { "2026-12-27": "Varkenshaasje" }
+    DIA.menu = (j.menu && j.menu.dagen) || {};   // { "2026-12-28": { ontbijt, middag, avond } }
     DIA.laatst = Date.now();
     render();
   } catch (_) { /* mislukt: oude foto's blijven staan, over 5 minuten opnieuw */ }
   DIA.bezig = false;
 }
 
-// Menu van vandaag: een agenda-afspraak ("Menu: soep, kip, pudding") gaat voor op het weekmenu van het rusthuis
-function menuVandaag(n) {
-  const e = events.find(x => isMenu(x) && opDag(x, startVanDag(n)));
-  if (e) return e.title.slice(CONFIG.MENU_PREFIX.length).trim();
+// Maaltijden van vandaag uit het weekmenu als afspraken: "Ontbijt (honing)", "Lunch (varkenshaasje)", "Avondeten (bloktong)".
+// Een agenda-afspraak "Menu: ..." gaat voor op de lunch uit het weekmenu. Een maaltijd zonder gekend gerecht valt weg.
+function maaltijden(n) {
+  if (!CONFIG.MAALTIJDEN) return [];
   const dag = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0");
-  return String(DIA.menu[dag] || "").trim();
-}
-
-// De lunch als afspraak van een uur, "Lunch (varkenshaasje)", of null als het menu niet gekend is
-function lunchVandaag(n) {
-  const menu = menuVandaag(n);
-  if (!menu) return null;
-  const start = startVanDag(n); start.setHours(CONFIG.LUNCH_UUR);
-  return { title: "Lunch (" + menu + ")", start, end: new Date(+start + 3600000), allDay: false, lunch: true };
+  const menu = DIA.menu[dag] || {};
+  const eigen = events.find(x => isMenu(x) && opDag(x, startVanDag(n)));
+  return [["Ontbijt", CONFIG.ONTBIJT_UUR, menu.ontbijt],
+          ["Lunch", CONFIG.LUNCH_UUR, eigen ? eigen.title.slice(CONFIG.MENU_PREFIX.length).trim() : menu.middag],
+          ["Avondeten", CONFIG.AVONDETEN_UUR, menu.avond]].filter(m => m[2]).map(m => {
+    const start = startVanDag(n); start.setHours(m[1]);
+    return { title: m[0] + " (" + m[2] + ")", start, end: new Date(+start + CONFIG.MAALTIJD_DUUR_MIN * 60000), allDay: false, maaltijd: true };
+  });
 }
 
 // Diavoorstelling tonen als het binnen de uren valt en er geen afspraak in de buurt is
@@ -788,8 +796,7 @@ function diaActief(n) {
   if (h < CONFIG.DIA_VAN_UUR || h >= CONFIG.DIA_TOT_UUR) return false;
   const voor = CONFIG.DIA_VOOR_MIN * 60000, na = CONFIG.DIA_NA_MIN * 60000;
   const dichtbij = events.some(e => !e.allDay && !isBericht(e) && !isVerj(e) && !isMenu(e) && n >= e.start - voor && n <= +e.end + na);
-  const lunch = lunchVandaag(n);
-  return !dichtbij && !(lunch && n >= lunch.start - CONFIG.LUNCH_VOOR_MIN * 60000 && n < lunch.end);
+  return !dichtbij && !maaltijden(n).some(m => n >= m.start - CONFIG.MAALTIJD_VOOR_MIN * 60000 && n < m.end);
 }
 
 // Volgorde van de foto's: de nieuwe foto eerst, en daarna telkens na DIA_NIEUW_ELKE andere foto's
