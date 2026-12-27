@@ -111,6 +111,7 @@ const INSTELLINGEN = [
 // Uitvoeren bij de installatie: maakt de Sheet in je Drive, onthoudt welke het is en zet de bewaking aan.
 // Opnieuw uitvoeren mag altijd: je waarden blijven staan en nieuwe instellingen komen er onderaan bij.
 function maakInstellingen() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);   // ontbreekt er een recht, dan vraagt Google het opnieuw
   zetBewakingAan();
   const props = PropertiesService.getScriptProperties();
   const bestaand = props.getProperty('INSTELLINGEN_ID');
@@ -352,6 +353,7 @@ function json(obj) {
 
 // Testfunctie: kies "test" bovenaan en klik op Uitvoeren om te zien wat er doorgegeven wordt
 function test() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);   // ontbreekt er een recht, dan vraagt Google het opnieuw
   const inhoud = doGet().getContent();
   const dia1 = doGet({ parameter: { dia: '1' } }).getContent();
   const d = JSON.parse(dia1);
