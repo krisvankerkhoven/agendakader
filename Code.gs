@@ -30,13 +30,12 @@ const MENU_SITE = 'https://www.zorg-saam.be';
 // Lukt het eerste model niet (te druk, bestaat niet meer), dan probeert het script het volgende.
 const MENU_MODELLEN = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 const MENU_VRAAG = 'Dit is het weekmenu van een Belgisch rusthuis: een tabel met een rij per dag en de kolommen Ontbijt, Middagmaal en Avondmaal. ' +
-  'Geef voor elke dag en elke maaltijd enkel het voornaamste. ' +
-  'ontbijt: het beleg of gebak. ' +
-  'middag: het hoofdgerecht uit de kolom Middagmaal, dus het vlees, de vis of het vegetarische gerecht, met de saus of bereiding als die erbij staat, zonder soep, groenten, aardappelen en dessert. ' +
-  'avond: het eerste gerecht uit de kolom Avondmaal, zonder dessert, yoghurt of fruit. ' +
-  'Voeg een gerecht dat over meerdere regels loopt samen. Neem de woorden over zoals ze er staan, maar verbeter duidelijke typfouten. Verzin niets. ' +
+  'Geef voor elke dag de volledige tekst van elke maaltijd: ontbijt (kolom Ontbijt), middag (kolom Middagmaal) en avond (kolom Avondmaal). ' +
+  'Laat niets weg: ook soep, groenten, aardappelen en dessert horen erbij, in de volgorde van de tabel. Zet een komma tussen de gerechten. ' +
+  'Een gerecht dat over meerdere regels loopt, is één gerecht, zonder komma ertussen. ' +
+  'Schrijf met kleine letters, behalve het eerste woord van elke maaltijd en eigennamen. Verbeter duidelijke typfouten en verzin niets. ' +
   'Antwoord enkel met JSON in deze vorm, met de datum die in de tabel staat: ' +
-  '{"2026-01-31": {"ontbijt": "Honing", "middag": "Kalkoenfilet met champignonsaus", "avond": "Hollandse kaas"}}';
+  '{"2026-01-31": {"ontbijt": "Honing", "middag": "Preisoep, kalkoenfilet met champignonsaus, erwtjes, kroketten, vanillepudding", "avond": "Hollandse kaas, vers fruit"}}';
 
 // Foto's groter dan dit worden overgeslagen (te zwaar voor het kader). 1,5 MB.
 const MAX_FOTO_BYTES = 1500000;
@@ -241,7 +240,7 @@ function diaKenmerk() {
   try {
     const map = DriveApp.getFolderById(DIA_MAP_ID);
     const lijst = beeldenIn(map).concat(oudeFotos(map)).map(function (f) { return f.getId() + f.getName(); }).sort().join('|');
-    return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, lijst, Utilities.Charset.UTF_8));
+    return md5(lijst);
   } catch (err) { return ''; }
 }
 
@@ -332,24 +331,43 @@ function menu() {
   }
 }
 
-// Maaltijden per dag, { '2026-12-28': { ontbijt: 'Honing', middag: 'Varkenslapje', avond: 'Bloktong' } }. Eén keer per dag uitgelezen; lukt dat niet, dan geldt de vorige lezing.
+// Maaltijden per dag, { '2026-12-28': { ontbijt: 'Honing', middag: 'Preisoep, ...', avond: '...' } }.
+// De sleutel wordt enkel gebruikt als de afbeelding veranderd is, dus normaal één keer per week. De afbeelding zelf
+// vergelijken we één keer per dag, voor als het rusthuis iets verbetert. Mislukt het lezen, dan wachten we 3 uur.
+const MENU_WACHT_UREN = 3;
 function menuDagen(url) {
   const props = PropertiesService.getScriptProperties();
   const vandaag = datumSleutel(new Date());
-  let vorige = {};
-  try { vorige = JSON.parse(props.getProperty('MENU_GELEZEN') || '{}'); } catch (err) { /* onleesbaar: opnieuw beginnen */ }
-  if (vorige.url === url && vorige.op === vandaag) return vorige.dagen;
-  const dagen = leesMenu(url, props.getProperty('GEMINI_SLEUTEL'));
-  if (!dagen) return vorige.url === url ? vorige.dagen : {};
-  props.setProperty('MENU_GELEZEN', JSON.stringify({ url: url, op: vandaag, dagen: dagen }));
+  let m = {};
+  try { m = JSON.parse(props.getProperty('MENU_WEEK') || '{}'); } catch (err) { /* onleesbaar: opnieuw beginnen */ }
+  const bekend = m.url === url ? m.dagen || {} : {};
+  if (m.url === url && m.op === vandaag) return bekend;
+  const sleutel = props.getProperty('GEMINI_SLEUTEL');
+  if (!sleutel) { Logger.log('Weekmenu niet gelezen: GEMINI_SLEUTEL ontbreekt bij de scripteigenschappen'); return bekend; }
+  if (Date.now() - Number(props.getProperty('MENU_MISLUKT') || 0) < MENU_WACHT_UREN * 3600000) return bekend;
+
+  const beeld = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (beeld.getResponseCode() !== 200) { Logger.log('Menu-afbeelding gaf ' + beeld.getResponseCode()); return bekend; }
+  const blob = beeld.getBlob();
+  // De vraag telt mee: verandert die in een nieuwe versie van het script, dan lezen we ook opnieuw
+  const kenmerk = md5(Utilities.base64Encode(blob.getBytes()) + MENU_VRAAG);
+  let dagen = m.url === url && m.kenmerk === kenmerk ? bekend : null;
+  if (dagen) {
+    Logger.log('Menu-afbeelding niet veranderd, sleutel niet gebruikt');
+  } else {
+    dagen = leesMenu(blob, sleutel);
+    if (!dagen) { props.setProperty('MENU_MISLUKT', String(Date.now())); return bekend; }
+    Logger.log('Weekmenu gelezen');
+  }
+  props.setProperty('MENU_WEEK', JSON.stringify({ url: url, op: vandaag, kenmerk: kenmerk, dagen: dagen }));
   return dagen;
 }
 
-function leesMenu(url, sleutel) {
-  if (!sleutel) { Logger.log('Weekmenu niet gelezen: GEMINI_SLEUTEL ontbreekt bij de scripteigenschappen'); return null; }
-  const beeld = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-  if (beeld.getResponseCode() !== 200) { Logger.log('Menu-afbeelding gaf ' + beeld.getResponseCode()); return null; }
-  const blob = beeld.getBlob();
+function md5(tekst) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, tekst, Utilities.Charset.UTF_8));
+}
+
+function leesMenu(blob, sleutel) {
   const vraag = JSON.stringify({ contents: [{ parts: [
     { inline_data: { mime_type: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) } }, { text: MENU_VRAAG }] }] });
   for (let i = 0; i < MENU_MODELLEN.length; i++) {
@@ -374,7 +392,7 @@ function menuUitAntwoord(antwoord, nu) {
     const sleutel = datumSleutel(new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - (nu.getDay() || 7) + 1 + i));
     const dag = {};
     ['ontbijt', 'middag', 'avond'].forEach(function (m) {
-      const gerecht = alles[sleutel] && typeof alles[sleutel][m] === 'string' ? alles[sleutel][m].replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+      const gerecht = alles[sleutel] && typeof alles[sleutel][m] === 'string' ? alles[sleutel][m].replace(/\s+/g, ' ').trim().slice(0, 250) : '';
       if (gerecht) dag[m] = gerecht;
     });
     if (Object.keys(dag).length) dagen[sleutel] = dag;
@@ -434,6 +452,7 @@ function json(obj) {
 // Testfunctie: kies "test" bovenaan en klik op Uitvoeren om te zien wat er doorgegeven wordt
 function test() {
   ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);   // ontbreekt er een recht, dan vraagt Google het opnieuw
+  PropertiesService.getScriptProperties().deleteProperty('MENU_MISLUKT');   // meteen opnieuw proberen, niet wachten
   const inhoud = doGet().getContent();
   const dia1 = doGet({ parameter: { dia: '1' } }).getContent();
   const d = JSON.parse(dia1);

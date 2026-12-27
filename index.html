@@ -78,6 +78,8 @@
   /* Komende afspraken van vandaag: groter en voller, zodat ze eruit springen */
   .item.today .title { font-size: calc(7.5vmin * var(--s)); font-weight: 700; }
   .item.today .meta { font-size: calc(5vmin * var(--s)); }
+  /* Maaltijd: volledig menu, dus kleiner dan een bezoek */
+  .item.eten .title { font-size: calc(5vmin * var(--s)); font-weight: 600; line-height: 1.2; }
   /* Afspraak van morgen: iets kleiner dan vandaag */
   .item.tomorrow .title { font-size: calc(5.5vmin * var(--s)); }
   .item.tomorrow .meta { font-size: calc(4vmin * var(--s)); }
@@ -602,7 +604,7 @@ function render() {
     items.append(row);
   };
   voorbij.forEach(e => voegToe(isZorg(e) ? "Thuisverpleging \u2713" : "Geweest \u2713", e, "past"));
-  komend.forEach(e => voegToe("Vandaag", e, e.maaltijd ? "today eten" : "today"));
+  komend.forEach(e => voegToe(e.label || "Vandaag", e, e.maaltijd ? "today eten" : "today"));
   morgenLijst.forEach(e => voegToe("Morgen", e, "tomorrow"));
   // Niets meer vandaag of morgen? Dan het eerstvolgende bezoek
   if (!bezoek.length && !morgenLijst.length) {
@@ -775,7 +777,7 @@ async function haalDia() {
   DIA.bezig = false;
 }
 
-// Maaltijden van vandaag uit het weekmenu als afspraken: "Ontbijt (honing)", "Lunch (varkenshaasje)", "Avondeten (bloktong)".
+// Maaltijden van vandaag uit het weekmenu als afspraken: "Lunch om 12 uur", met eronder de volledige tekst.
 // Een agenda-afspraak "Menu: ..." gaat voor op de lunch uit het weekmenu. Een maaltijd zonder gekend gerecht valt weg.
 function maaltijden(n) {
   if (!CONFIG.MAALTIJDEN) return [];
@@ -786,7 +788,7 @@ function maaltijden(n) {
           ["Lunch", CONFIG.LUNCH_UUR, eigen ? eigen.title.slice(CONFIG.MENU_PREFIX.length).trim() : menu.middag],
           ["Avondeten", CONFIG.AVONDETEN_UUR, menu.avond]].filter(m => m[2]).map(m => {
     const start = startVanDag(n); start.setHours(m[1]);
-    return { title: m[0] + " (" + m[2] + ")", start, end: new Date(+start + CONFIG.MAALTIJD_DUUR_MIN * 60000), allDay: false, maaltijd: true };
+    return { label: m[0], title: m[2], start, end: new Date(+start + CONFIG.MAALTIJD_DUUR_MIN * 60000), allDay: false, maaltijd: true };
   });
 }
 
