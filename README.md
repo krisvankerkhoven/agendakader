@@ -158,16 +158,17 @@ Het scherm haalt om de 5 minuten nieuwe gegevens op en herlaadt om de 6 uur de h
 
 ### Diavoorstelling, weer en menu
 
-Op rustige momenten (tussen `DIA_VAN_UUR` en `DIA_TOT_UUR`, en niet binnen 2 uur voor of 30 minuten na een afspraak met een uur) toont het scherm een diavoorstelling in plaats van het dagoverzicht. Onder elke foto staan altijd de dag, de datum, het uur en het weer. Berichten en verjaardagen blijven er ook zichtbaar.
+Op rustige momenten (tussen `DIA_VAN_UUR` en `DIA_TOT_UUR`, en niet binnen 2 uur voor of 30 minuten na een afspraak met een uur) toont het scherm een diavoorstelling in plaats van het dagoverzicht. De foto's zijn schermvullend, zonder tekst. Na elke 6 foto's (`DIA_MENU_ELKE`) komt de agenda 30 seconden terug, met dag, datum, uur, weer, maaltijden en bezoek. Zet `FOTO_TEKST` op `ja` om dag, uur, weer en berichten onder elke foto te tonen; de foto is dan kleiner. De teksten en labels bij foto's hieronder zie je enkel met `FOTO_TEKST`.
 
 - **Foto's**: zet ze in een aparte Drive-map en vul het ID in bij `DIA_MAP_ID` in het script. Het script geeft er elke dag 12 andere door, tot alle foto's geweest zijn, en verkleint grote foto's. De bestandsnaam verschijnt als tekst bij de foto (`Gus op de fiets.jpg`); namen zoals `IMG_1234` blijven weg.
 - **Oude doos**: maak in de map van de diavoorstelling een submap met de naam `Oude doos`. Elke dag komen er 2 foto's uit (`DIA_OUD_AANTAL`), met het label *Uit de oude doos*. Een jaartal in de bestandsnaam blijft staan: `1968 Trouwfeest.jpg`.
 - **Aftellen**: vanaf 10 dagen vooraf telt het scherm af naar de eerstvolgende verjaardag (`Verjaardag: Jan (1950)`) of feestdag. Op een feestdag staat er een wens. Feestdagen: Nieuwjaar, Pasen, Moederdag, Vaderdag, 21 juli, Sinterklaas en Kerstmis.
-- **Nieuwe foto**: de laatst toegevoegde foto krijgt 24 uur lang het label *Nieuwe foto* en komt telkens na 3 andere terug. Ze verschijnt binnen het uur.
+- **Nieuwe foto**: de laatst toegevoegde foto krijgt 24 uur lang het label *Nieuwe foto* en komt telkens na 3 andere terug. Ze verschijnt binnen ongeveer 5 minuten, of meteen als je de pagina herlaadt.
 - **'s Avonds**: van 20 tot 8 uur gebruikt het scherm donkere kleuren (`DIM_AAN`, `DIM_VAN_UUR`, `DIM_TOT_UUR`). De achtergrondverlichting van het toestel zelf verandert niet.
-- **Eerstvolgend bezoek**: staat onder de foto's, en op het dagoverzicht als er vandaag en morgen niets meer is. Het script kijkt 14 dagen vooruit.
+- **Eerstvolgend bezoek**: staat op het dagoverzicht als er vandaag en morgen niets meer is. Het script kijkt 14 dagen vooruit.
 - **Weer**: komt van Open-Meteo voor de plaats in `WEER_LAT` en `WEER_LON`. Het staat ook klein onder de datum op het dagoverzicht.
-- **Menu**: het script zoekt op de pagina van het rusthuis (`MENU_PAGINA`) naar de menuafbeelding van de huidige week (bestandsnaam met `week-NN`). Vindt het niets, dan blijft het menu weg. Een agenda-afspraak `Menu: soep, kip, pudding` (hele dag) gaat altijd voor en verschijnt als tekst.
+- **Maaltijden**: ontbijt (8 uur), lunch (12 uur) en avondeten (17 uur) staan in de agenda met hun volledige menu, zoals *Lunch om 12 uur: juliennesoep, varkenslapje, spruitjes, ...*. Van een halfuur voor tot een halfuur na het begin toont het scherm de agenda en geen foto's. De gerechten komen uit het weekmenu; een agenda-afspraak `Menu: varkenshaasje` (hele dag) gaat voor op de lunch.
+- **Weekmenu**: het script zoekt op de pagina van het rusthuis (`MENU_PAGINA`) de menuafbeelding van deze week (bestandsnaam met `week-NN`). Gemini leest er de gerechten uit, enkel als de afbeelding veranderd is: normaal één keer per week. Mislukt dat, dan probeert het script het na 3 uur opnieuw. Maak een gratis sleutel op [Google AI Studio](https://aistudio.google.com/apikey) en zet die in Apps Script bij *Projectinstellingen > Scripteigenschappen* als `GEMINI_SLEUTEL`. Lukt het lezen niet, dan blijven de maaltijden weg.
 
 Alle tijden en duren staan bovenaan `index.html` in `CONFIG`. Na een wijziging in `Code.gs` moet je in Apps Script een nieuwe versie van de implementatie maken (de oude `/exec`-link blijft dan werken).
 

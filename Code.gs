@@ -6,7 +6,7 @@
  * is de naam van de persoon (bijvoorbeeld "Jan.jpg").
  *
  * Met ?dia=1 achter het adres geeft het script in plaats daarvan de foto's voor de
- * diavoorstelling (tweede map) en de afbeelding van het weekmenu van het rusthuis.
+ * diavoorstelling (tweede map) en de maaltijden van elke dag uit het weekmenu van het rusthuis.
  */
 
 // Agenda-ID: Google Agenda > instellingen van de agenda > "Agenda integreren" > Agenda-ID
@@ -25,6 +25,17 @@ const MAX_DIA_BYTES = 450000;    // grotere foto's worden eerst verkleind via ee
 // Pagina van het rusthuis waar het weekmenu als afbeelding op staat
 const MENU_PAGINA = 'https://www.zorg-saam.be/sint-rafael/ons-aanbod/seniorenrestaurant';
 const MENU_SITE = 'https://www.zorg-saam.be';
+
+// Gemini leest de afbeelding van het weekmenu. De sleutel staat in Projectinstellingen > Scripteigenschappen, als GEMINI_SLEUTEL.
+// Lukt het eerste model niet (te druk, bestaat niet meer), dan probeert het script het volgende.
+const MENU_MODELLEN = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const MENU_VRAAG = 'Dit is het weekmenu van een Belgisch rusthuis: een tabel met een rij per dag en de kolommen Ontbijt, Middagmaal en Avondmaal. ' +
+  'Geef voor elke dag de volledige tekst van elke maaltijd: ontbijt (kolom Ontbijt), middag (kolom Middagmaal) en avond (kolom Avondmaal). ' +
+  'Laat niets weg: ook soep, groenten, aardappelen en dessert horen erbij, in de volgorde van de tabel. Zet een komma tussen de gerechten. ' +
+  'Een gerecht dat over meerdere regels loopt, is één gerecht, zonder komma ertussen. ' +
+  'Schrijf met kleine letters, behalve het eerste woord van elke maaltijd en eigennamen. Verbeter duidelijke typfouten en verzin niets. ' +
+  'Antwoord enkel met JSON in deze vorm, met de datum die in de tabel staat: ' +
+  '{"2026-01-31": {"ontbijt": "Honing", "middag": "Preisoep, kalkoenfilet met champignonsaus, erwtjes, kroketten, vanillepudding", "avond": "Hollandse kaas, vers fruit"}}';
 
 // Foto's groter dan dit worden overgeslagen (te zwaar voor het kader). 1,5 MB.
 const MAX_FOTO_BYTES = 1500000;
@@ -64,7 +75,7 @@ function doGet(e) {
 
   const photos = fotosVoor(events.concat(volgend || []).map(function (e) { return e.title; }));
 
-  return json({ events: events, volgend: volgend, verjaardagen: verjaardagen, photos: photos, instellingen: leesInstellingen(), generated: nu.toISOString() });
+  return json({ events: events, volgend: volgend, verjaardagen: verjaardagen, photos: photos, instellingen: leesInstellingen(), dia: diaKenmerk(), generated: nu.toISOString() });
 }
 
 function alsGegevens(e) {
@@ -87,9 +98,14 @@ const INSTELLINGEN = [
   ['DIA_VOOR_MIN', 120, 'Agenda tonen vanaf zoveel minuten voor een afspraak'],
   ['DIA_NA_MIN', 30, 'Agenda tonen tot zoveel minuten na een afspraak'],
   ['DIA_SECONDEN', 20, 'Hoelang elke foto blijft staan (minstens 5 seconden)'],
-  ['DIA_MENU_SECONDEN', 30, 'Hoelang het menu blijft staan (minstens 5 seconden)'],
-  ['DIA_MENU_ELKE', 6, 'Na hoeveel foto\'s het menu terugkomt'],
-  ['FOTO_NAAM', 'ja', 'Bestandsnaam als tekst bij de foto: ja of nee. Namen zoals IMG_1234 blijven weg'],
+  ['DIA_MENU_SECONDEN', 30, 'Hoelang de agenda tussen de foto\'s blijft staan (minstens 5 seconden)'],
+  ['DIA_MENU_ELKE', 6, 'Na hoeveel foto\'s de agenda even terugkomt'],
+  ['FOTO_TEKST', 'nee', 'Dag, uur, weer en berichten onder de foto: ja of nee. Bij nee is de foto schermvullend'],
+  ['MAALTIJDEN', 'ja', 'Ontbijt, lunch en avondeten in de agenda: ja of nee'],
+  ['ONTBIJT_UUR', 8, 'Uur van het ontbijt (0 tot 23)'],
+  ['LUNCH_UUR', 12, 'Uur van de lunch (0 tot 23)'],
+  ['AVONDETEN_UUR', 17, 'Uur van het avondeten (0 tot 23)'],
+  ['FOTO_NAAM', 'ja', 'Enkel met FOTO_TEKST: bestandsnaam als tekst bij de foto: ja of nee. Namen zoals IMG_1234 blijven weg'],
   ['DIA_NIEUW_ELKE', 3, 'Een nieuwe foto komt een dag lang terug na zoveel andere foto\'s'],
   ['DIA_OUD_AANTAL', 2, 'Hoeveel foto\'s per dag uit de map Oude doos komen (0 tot 12)'],
   ['AFTELLEN', 'ja', 'Aftellen naar verjaardagen en feestdagen: ja of nee'],
@@ -111,6 +127,7 @@ const INSTELLINGEN = [
 // Uitvoeren bij de installatie: maakt de Sheet in je Drive, onthoudt welke het is en zet de bewaking aan.
 // Opnieuw uitvoeren mag altijd: je waarden blijven staan en nieuwe instellingen komen er onderaan bij.
 function maakInstellingen() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);   // ontbreekt er een recht, dan vraagt Google het opnieuw
   zetBewakingAan();
   const props = PropertiesService.getScriptProperties();
   const bestaand = props.getProperty('INSTELLINGEN_ID');
@@ -218,6 +235,15 @@ function fotosVanDeDag(alle, datum, aantal) {
   return lijst.concat(lijst).slice(start, start + aantal);
 }
 
+// Verandert zodra er een foto bijkomt, weggaat of een andere naam krijgt; de pagina haalt de foto's dan meteen opnieuw op
+function diaKenmerk() {
+  try {
+    const map = DriveApp.getFolderById(DIA_MAP_ID);
+    const lijst = beeldenIn(map).concat(oudeFotos(map)).map(function (f) { return f.getId() + f.getName(); }).sort().join('|');
+    return md5(lijst);
+  } catch (err) { return ''; }
+}
+
 function beeldenIn(map) {
   const uit = [], bestanden = map.getFiles();
   while (bestanden.hasNext()) {
@@ -298,11 +324,84 @@ function menu() {
       if (parseInt(m[2], 10) === week) { gevonden = m[1]; break; }
     }
     if (!gevonden) { Logger.log('Geen menu gevonden voor week ' + week); return null; }
-    return { url: MENU_SITE + gevonden.replace(/ /g, '%20'), week: week };
+    return { week: week, dagen: menuDagen(MENU_SITE + gevonden.replace(/ /g, '%20')) };
   } catch (err) {
     Logger.log('Menu ophalen mislukt: ' + err);
     return null;
   }
+}
+
+// Maaltijden per dag, { '2026-12-28': { ontbijt: 'Honing', middag: 'Preisoep, ...', avond: '...' } }.
+// De sleutel wordt enkel gebruikt als de afbeelding veranderd is, dus normaal één keer per week. De afbeelding zelf
+// vergelijken we één keer per dag, voor als het rusthuis iets verbetert. Mislukt het lezen, dan wachten we 3 uur.
+const MENU_WACHT_UREN = 3;
+function menuDagen(url) {
+  const props = PropertiesService.getScriptProperties();
+  const vandaag = datumSleutel(new Date());
+  let m = {};
+  try { m = JSON.parse(props.getProperty('MENU_WEEK') || '{}'); } catch (err) { /* onleesbaar: opnieuw beginnen */ }
+  const bekend = m.url === url ? m.dagen || {} : {};
+  if (m.url === url && m.op === vandaag) return bekend;
+  const sleutel = props.getProperty('GEMINI_SLEUTEL');
+  if (!sleutel) { Logger.log('Weekmenu niet gelezen: GEMINI_SLEUTEL ontbreekt bij de scripteigenschappen'); return bekend; }
+  if (Date.now() - Number(props.getProperty('MENU_MISLUKT') || 0) < MENU_WACHT_UREN * 3600000) return bekend;
+
+  const beeld = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (beeld.getResponseCode() !== 200) { Logger.log('Menu-afbeelding gaf ' + beeld.getResponseCode()); return bekend; }
+  const blob = beeld.getBlob();
+  // De vraag telt mee: verandert die in een nieuwe versie van het script, dan lezen we ook opnieuw
+  const kenmerk = md5(Utilities.base64Encode(blob.getBytes()) + MENU_VRAAG);
+  let dagen = m.url === url && m.kenmerk === kenmerk ? bekend : null;
+  if (dagen) {
+    Logger.log('Menu-afbeelding niet veranderd, sleutel niet gebruikt');
+  } else {
+    dagen = leesMenu(blob, sleutel);
+    if (!dagen) { props.setProperty('MENU_MISLUKT', String(Date.now())); return bekend; }
+    Logger.log('Weekmenu gelezen');
+  }
+  props.setProperty('MENU_WEEK', JSON.stringify({ url: url, op: vandaag, kenmerk: kenmerk, dagen: dagen }));
+  return dagen;
+}
+
+function md5(tekst) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, tekst, Utilities.Charset.UTF_8));
+}
+
+function leesMenu(blob, sleutel) {
+  const vraag = JSON.stringify({ contents: [{ parts: [
+    { inline_data: { mime_type: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) } }, { text: MENU_VRAAG }] }] });
+  for (let i = 0; i < MENU_MODELLEN.length; i++) {
+    try {
+      const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + MENU_MODELLEN[i] + ':generateContent',
+        { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': sleutel }, payload: vraag, muteHttpExceptions: true });
+      if (r.getResponseCode() !== 200) { Logger.log(MENU_MODELLEN[i] + ' gaf ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200)); continue; }
+      const dagen = menuUitAntwoord(JSON.parse(r.getContentText()), new Date());
+      if (Object.keys(dagen).length) return dagen;
+      Logger.log(MENU_MODELLEN[i] + ' vond geen gerechten voor deze week');
+    } catch (err) { Logger.log(MENU_MODELLEN[i] + ' mislukt: ' + err); }
+  }
+  return null;
+}
+
+// Houdt enkel de dagen van de huidige week over, zodat een oud menu nooit op het scherm komt
+function menuUitAntwoord(antwoord, nu) {
+  const tekst = antwoord.candidates[0].content.parts.map(function (p) { return p.thought ? '' : p.text || ''; }).join('');
+  const alles = JSON.parse(tekst.slice(tekst.indexOf('{'), tekst.lastIndexOf('}') + 1));
+  const dagen = {};
+  for (let i = 0; i < 7; i++) {
+    const sleutel = datumSleutel(new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - (nu.getDay() || 7) + 1 + i));
+    const dag = {};
+    ['ontbijt', 'middag', 'avond'].forEach(function (m) {
+      const gerecht = alles[sleutel] && typeof alles[sleutel][m] === 'string' ? alles[sleutel][m].replace(/\s+/g, ' ').trim().slice(0, 250) : '';
+      if (gerecht) dag[m] = gerecht;
+    });
+    if (Object.keys(dag).length) dagen[sleutel] = dag;
+  }
+  return dagen;
+}
+
+function datumSleutel(d) {
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
 }
 
 // ISO-weeknummer (maandag is de eerste dag van de week)
@@ -352,10 +451,13 @@ function json(obj) {
 
 // Testfunctie: kies "test" bovenaan en klik op Uitvoeren om te zien wat er doorgegeven wordt
 function test() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);   // ontbreekt er een recht, dan vraagt Google het opnieuw
+  PropertiesService.getScriptProperties().deleteProperty('MENU_MISLUKT');   // meteen opnieuw proberen, niet wachten
   const inhoud = doGet().getContent();
   const dia1 = doGet({ parameter: { dia: '1' } }).getContent();
   const d = JSON.parse(dia1);
-  Logger.log('Diavoorstelling: ' + d.slides.length + ' foto(\'s), waarvan ' + d.slides.filter(function (x) { return x.oud; }).length + ' uit de oude doos, ' + Math.round(dia1.length / 1024) + ' KB, menu: ' + (d.menu ? d.menu.url : 'geen'));
+  Logger.log('Diavoorstelling: ' + d.slides.length + ' foto(\'s), waarvan ' + d.slides.filter(function (x) { return x.oud; }).length + ' uit de oude doos, ' + Math.round(dia1.length / 1024) + ' KB');
+  Logger.log('Maaltijden deze week: ' + (d.menu && Object.keys(d.menu.dagen).length ? JSON.stringify(d.menu.dagen) : 'niet gevonden'));
   Logger.log('Bewaking: ' + (ScriptApp.getProjectTriggers().length ? 'aan' : 'uit, voer maakInstellingen uit'));
   Logger.log('Instellingen: ' + JSON.stringify(leesInstellingen()));
   // Foto's inkorten in het logboek, anders wordt het onleesbaar
