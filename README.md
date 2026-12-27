@@ -160,6 +160,8 @@ Het scherm haalt om de 5 minuten nieuwe gegevens op en herlaadt om de 6 uur de h
 
 ### Diavoorstelling, weer en menu
 
+De letters zijn groot en donker, zodat ook wie slechter ziet ze kan lezen. Is er te veel voor één scherm, dan vallen eerst bijzaken weg (voorbije afspraken, latere maaltijden, de weersverwachting, de afspraak van morgen). Op een erg drukke dag staat er *Daarna nog 2 afspraken vandaag*; die verschijnen later op de dag vanzelf.
+
 Op rustige momenten (tussen `DIA_VAN_UUR` en `DIA_TOT_UUR`, en niet binnen 2 uur voor of 30 minuten na een afspraak met een uur) toont het scherm een diavoorstelling in plaats van het dagoverzicht. De foto's zijn schermvullend, zonder tekst. Na elke 6 foto's (`DIA_MENU_ELKE`) komt de agenda 30 seconden terug, met dag, datum, uur, weer, maaltijden en bezoek. Zet `FOTO_TEKST` op `ja` om dag, uur, weer en berichten onder elke foto te tonen; de foto is dan kleiner. De teksten en labels bij foto's hieronder zie je enkel met `FOTO_TEKST`.
 
 - **Foto's**: zet ze in een aparte Drive-map en vul het ID in bij `DIA_MAP_ID` in het script. Het script geeft er elke dag 12 andere door, tot alle foto's geweest zijn, en verkleint grote foto's. De bestandsnaam verschijnt als tekst bij de foto (`Gus op de fiets.jpg`); namen zoals `IMG_1234` blijven weg.
