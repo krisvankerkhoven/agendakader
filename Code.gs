@@ -64,7 +64,7 @@ function doGet(e) {
 
   const photos = fotosVoor(events.concat(volgend || []).map(function (e) { return e.title; }));
 
-  return json({ events: events, volgend: volgend, verjaardagen: verjaardagen, photos: photos, instellingen: leesInstellingen(), generated: nu.toISOString() });
+  return json({ events: events, volgend: volgend, verjaardagen: verjaardagen, photos: photos, instellingen: leesInstellingen(), dia: diaKenmerk(), generated: nu.toISOString() });
 }
 
 function alsGegevens(e) {
@@ -219,6 +219,15 @@ function fotosVanDeDag(alle, datum, aantal) {
   const dag = Math.floor(Date.UTC(datum.getFullYear(), datum.getMonth(), datum.getDate()) / 86400000);
   const start = (dag * aantal) % lijst.length;
   return lijst.concat(lijst).slice(start, start + aantal);
+}
+
+// Verandert zodra er een foto bijkomt, weggaat of een andere naam krijgt; de pagina haalt de foto's dan meteen opnieuw op
+function diaKenmerk() {
+  try {
+    const map = DriveApp.getFolderById(DIA_MAP_ID);
+    const lijst = beeldenIn(map).concat(oudeFotos(map)).map(function (f) { return f.getId() + f.getName(); }).sort().join('|');
+    return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, lijst, Utilities.Charset.UTF_8));
+  } catch (err) { return ''; }
 }
 
 function beeldenIn(map) {

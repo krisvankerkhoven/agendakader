@@ -359,6 +359,9 @@ function gebruik(json) {
   events = parse(lijst);
   photos = (!Array.isArray(json) && json.photos) || {};
   verjaardagen = parse(json.verjaardagen);
+  // Foto's gewijzigd in Drive? Dan niet wachten op de volgende ophaalbeurt
+  if (json.dia && DIA.kenmerk && json.dia !== DIA.kenmerk) { DIA.laatst = 0; setTimeout(haalDia, 1000); }
+  if (json.dia) DIA.kenmerk = json.dia;
   volgend = json.volgend ? parse([json.volgend])[0] || null : null;
   pasInstellingenToe(json.instellingen);
 }
@@ -741,7 +744,7 @@ function weerRegels() {
 }
 
 // ===== Diavoorstelling =====
-const DIA = { slides: [], menu: {}, laatst: 0, bezig: false, aan: false, tussendoor: false, index: -1, timer: null };
+const DIA = { slides: [], menu: {}, kenmerk: "", laatst: 0, bezig: false, aan: false, tussendoor: false, index: -1, timer: null };
 
 function dataAdres(extra) { return CONFIG.DATA_URL + (CONFIG.DATA_URL.indexOf("?") >= 0 ? "&" : "?") + extra; }
 
