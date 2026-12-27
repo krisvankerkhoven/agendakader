@@ -59,10 +59,9 @@
   .photo.spacer { background: none; }
   .photo.cross { background: none; border-radius: 0; display: flex; align-items: center; justify-content: center; }
   .photo.cross svg { width: 70%; height: 70%; fill: #3f8a4f; }
-  .photo.duo { position: relative; background: none; border-radius: 0; }
-  .photo.duo img { position: absolute; width: 74%; height: 74%; border-radius: 50%; object-fit: cover; border: 0.5vmin solid var(--bg); background: var(--line); }
-  .photo.duo img:first-child { left: 0; top: 0; }
-  .photo.duo img:last-child { right: 0; bottom: 0; }
+  /* Meerdere bezoekers: ieders foto apart, naast elkaar onder de titel */
+  .photos { display: flex; gap: 2.5vmin; margin-top: 1vh; }
+  .item .itemtext .photos .photo { margin: 0; }
   .itemtext { display: flex; flex-direction: column; gap: 0.6vh; min-width: 0; }
   .meta { font-size: calc(4.6vmin * var(--s)); line-height: 1.1; display: flex; gap: 2vmin; white-space: nowrap; }
   .when { font-weight: 700; color: var(--accent); }
@@ -325,10 +324,11 @@ function voorbeeldFoto(letter, kleur) {
 }
 
 // Staat de naam als los woord in de titel? ("Jan" past bij "Jan komt", niet bij "Janssens")
-function bevatNaam(titel, naam) {
+function naamPatroon(naam) {
   const esc = naam.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp("(^|[^\\p{L}])" + esc + "([^\\p{L}]|$)", "iu").test(titel);
+  return new RegExp("(^|[^\\p{L}])" + esc + "([^\\p{L}]|$)", "iu");
 }
+function bevatNaam(titel, naam) { return naamPatroon(naam).test(titel); }
 
 function fotoVoor(titel) {
   // Langste naam eerst, zodat "Jan Peeters" voorrang krijgt op "Jan"
@@ -337,18 +337,19 @@ function fotoVoor(titel) {
   return naam ? photos[naam] : null;
 }
 
-// Alle personen met een foto in de titel (max. 2). "Jan" telt niet mee als "Jan Peeters" al gevonden is.
+// Alle personen met een foto in de titel (max. 4). "Jan" telt niet mee als "Jan Peeters" al gevonden is.
 function fotosVoor(titel) {
   const namen = Object.keys(photos).sort((a, b) => b.length - a.length);
   const gekozen = [];
   for (const n of namen) {
-    if (gekozen.length >= 2) break;
+    if (gekozen.length >= 4) break;
     if (!bevatNaam(titel, n)) continue;
     if (gekozen.some(g => bevatNaam(g, n))) continue;
     gekozen.push(n);
   }
-  // in de volgorde waarin ze in de titel staan
-  gekozen.sort((a, b) => titel.toLowerCase().indexOf(a.toLowerCase()) - titel.toLowerCase().indexOf(b.toLowerCase()));
+  // in de volgorde waarin ze in de titel staan, als los woord ("Kris" zit ook in "Kristien")
+  const plaats = naam => titel.search(naamPatroon(naam));
+  gekozen.sort((a, b) => plaats(a) - plaats(b));
   return gekozen.map(n => photos[n]);
 }
 
@@ -587,12 +588,6 @@ function render() {
     const fotos = zorg || e.maaltijd ? [] : fotosVoor(e.title);
     if (zorg) { const c = document.createElement("div"); c.className = "photo cross"; c.innerHTML = KRUIS; row.append(c); }
     else if (fotos.length === 1) { const img = document.createElement("img"); img.className = "photo"; img.src = fotos[0]; img.alt = ""; row.append(img); }
-    else if (fotos.length === 2) {
-      // twee foto's een beetje over elkaar, samen zo groot als één foto
-      const duo = document.createElement("div"); duo.className = "photo duo";
-      fotos.forEach(src => { const img = document.createElement("img"); img.src = src; img.alt = ""; duo.append(img); });
-      row.append(duo);
-    }
     const tekst = document.createElement("div"); tekst.className = "itemtext";
     const meta = document.createElement("div"); meta.className = "meta";
     const w = document.createElement("span"); w.className = "when " + klasse; w.textContent = label;
@@ -600,6 +595,11 @@ function render() {
     if (CONFIG.TOON_UUR && !e.allDay) { const tm = document.createElement("span"); tm.className = "time"; tm.textContent = uur(e.start); meta.append(tm); }
     const t = document.createElement("div"); t.className = "title"; t.textContent = zorg ? zorgTitel(e, klasse, n) : e.title;
     tekst.append(meta, t);
+    if (fotos.length > 1) {
+      const rij = document.createElement("div"); rij.className = "photos";
+      fotos.forEach(src => { const img = document.createElement("img"); img.className = "photo"; img.src = src; img.alt = ""; rij.append(img); });
+      tekst.append(rij);
+    }
     row.append(tekst);
     items.append(row);
   };
@@ -614,9 +614,9 @@ function render() {
   const eersteMorgen = items.querySelector(".item.tomorrow");
   if (eersteMorgen) eersteMorgen.classList.add("first-tomorrow");
   // Heeft minstens één afspraak een foto? Dan schuiven de andere mee in, zodat de teksten onder elkaar staan.
-  if (items.querySelector(".photo")) {
+  if (items.querySelector(".item > .photo")) {
     items.querySelectorAll(".item").forEach(row => {
-      if (!row.querySelector(".photo")) { const s = document.createElement("div"); s.className = "photo spacer"; row.prepend(s); }
+      if (!row.querySelector(":scope > .photo")) { const s = document.createElement("div"); s.className = "photo spacer"; row.prepend(s); }
     });
   }
   items.classList.toggle("hidden", items.children.length === 0);

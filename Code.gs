@@ -10,7 +10,7 @@
  */
 
 // Verschijnt in de Sheet bij Status, zodat je ziet of de nieuwste versie echt in gebruik is
-const SCRIPT_VERSIE = '27 december 2026, versie 5';
+const SCRIPT_VERSIE = '27 december 2026, versie 6';
 
 // Agenda-ID: Google Agenda > instellingen van de agenda > "Agenda integreren" > Agenda-ID
 const AGENDA_ID = 'PLAK_HIER_DE_AGENDA_ID@group.calendar.google.com';
@@ -42,6 +42,7 @@ const MENU_VRAAG = 'Dit is het weekmenu van een Belgisch rusthuis: een tabel met
 
 // Foto's groter dan dit worden overgeslagen (te zwaar voor het kader). 1,5 MB.
 const MAX_FOTO_BYTES = 1500000;
+const MAX_PORTRET_BYTES = 200000;   // zwaardere portretten worden eerst verkleind
 
 function doGet(e) {
   // ?dia=1 geeft enkel de diavoorstelling terug (de pagina vraagt dat zelden op, want het is zwaar)
@@ -291,6 +292,18 @@ function kiesDia(gewoon, oud, nu, maxOud) {
 }
 
 // Foto's voor de diavoorstelling: maximaal MAX_DIA_FOTOS, elke dag andere
+// Geeft de foto zelf, of een verkleinde versie via Drive als ze zwaarder is dan maxBytes. Lukt verkleinen niet
+// en is de foto te zwaar voor het kader, dan null.
+function lichteFoto(f, maxBytes, breedte) {
+  if (f.getSize() <= maxBytes) return f.getBlob();
+  const r = UrlFetchApp.fetch('https://drive.google.com/thumbnail?id=' + f.getId() + '&sz=w' + breedte,
+    { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() === 200) return r.getBlob();
+  if (f.getSize() <= MAX_FOTO_BYTES) return f.getBlob();
+  Logger.log('Foto overgeslagen (te groot): ' + f.getName());
+  return null;
+}
+
 function dia() {
   const lijst = [];
   let map;
@@ -298,17 +311,8 @@ function dia() {
   kiesDia(beeldenIn(map), oudeFotos(map), new Date(), aantalOud()).forEach(function (k) {
     const f = k.f;
     try {
-      let blob = f.getBlob();
-      if (f.getSize() > MAX_DIA_BYTES) {
-        // Verkleinde versie (breedte 1000 px) via Drive; lukt dat niet, dan slaan we de foto over
-        const r = UrlFetchApp.fetch('https://drive.google.com/thumbnail?id=' + f.getId() + '&sz=w1000',
-          { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-        if (r.getResponseCode() === 200) {
-          blob = r.getBlob();
-        } else if (f.getSize() > MAX_FOTO_BYTES) {
-          Logger.log('Foto overgeslagen (te groot): ' + f.getName()); return;
-        }  // anders: de originele foto gebruiken, die is nog net licht genoeg
-      }
+      const blob = lichteFoto(f, MAX_DIA_BYTES, 1000);
+      if (!blob) return;
       lijst.push({ nieuw: !!k.nieuw, oud: !!k.oud, naam: f.getName().replace(/\.[^.]+$/, ''),
                    src: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) });
     } catch (err) { Logger.log('Foto overgeslagen: ' + f.getName() + ' ' + err); }
@@ -445,11 +449,10 @@ function fotosVoor(titels) {
     const naam = f.getName().replace(/\.[^.]+$/, '').trim();
     if (!naam) continue;
     if (!titels.some(function (t) { return bevatNaam(t, naam); })) continue;
-    if (f.getSize() > MAX_FOTO_BYTES) {
-      Logger.log('Foto te groot, overgeslagen: ' + f.getName());
-      continue;
-    }
-    result[naam] = 'data:' + mime + ';base64,' + Utilities.base64Encode(f.getBlob().getBytes());
+    try {
+      const blob = lichteFoto(f, MAX_PORTRET_BYTES, 400);
+      if (blob) result[naam] = 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes());
+    } catch (err) { Logger.log('Foto overgeslagen: ' + f.getName() + ' ' + err); }
   }
   return result;
 }

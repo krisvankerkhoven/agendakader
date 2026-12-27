@@ -67,7 +67,7 @@ Maak een aparte agenda voor het Agendakader, zodat er niets uit je eigen agenda 
 4. Maak in [Google Drive](https://drive.google.com) een map voor de foto's, bijvoorbeeld *Agendakader foto's*. Het laatste stuk van het adres van de map (na `/folders/`) is de **map-ID**. Noteer die ook.
 5. Deel de map met de familie als **Bewerker**, zodat ze zelf een foto kunnen toevoegen.
 
-Een foto krijgt als bestandsnaam de naam zoals die in de agenda staat: `Jan.jpg` hoort bij *Jan komt langs*. Kies een foto van het gezicht, liefst kleiner dan 500 KB; foto's boven 1,5 MB worden overgeslagen.
+Een foto krijgt als bestandsnaam de naam zoals die in de agenda staat: `Jan.jpg` hoort bij *Jan komt langs*. Kies een foto van het gezicht, liefst kleiner dan 500 KB; grotere foto's verkleint het script zelf. Komen er meerdere mensen (`Jan en Lies komen langs`), dan staat ieders foto apart naast elkaar, tot vier.
 
 ## Stap 2: het script
 
@@ -197,6 +197,6 @@ Wifi, het toestel herstarten en de kiosk-app zelf kun je hiermee niet regelen.
 | Kader blijft hangen op het Frameo-logo | Er is geen startscherm. Start Webview Kiosk met het `monkey`-commando uit 4.3 en maak het opnieuw het startscherm (4.4). |
 | Scherm blijft leeg; het gegevensadres toont in een browser *Agenda niet gevonden* | De Agenda-ID in het script klopt niet, of het script draait onder een account zonder toegang tot die agenda. |
 | Nieuwe afspraak verschijnt niet | 5 minuten wachten; controleren of ze in de agenda van het scherm staat en niet in de eigen agenda. |
-| Foto verschijnt niet | De bestandsnaam moet de naam uit de titel zijn (`Jan.jpg`) en kleiner dan 1,5 MB. |
+| Foto verschijnt niet | De bestandsnaam moet de naam uit de titel zijn (`Jan.jpg`) en de foto moet in de map met portretten staan, niet in een submap. |
 | Scherm hangt of toont iets vreemds | Aan/uit-knop ingedrukt houden → **Opnieuw opstarten**. Zo kan de familie het zelf oplossen, zonder pc. |
 | Kader gaat niet vanzelf aan na een lange stroompanne | Het kader heeft een kleine batterij; is die leeg, druk dan één keer op de aan/uit-knop. |
