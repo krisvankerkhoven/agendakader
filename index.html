@@ -704,7 +704,9 @@ function pasAan(day, items) {
 let weer = null;   // { nu, code, min, max, regen, tijd }
 
 // WMO-weercode → [symbool, tekst]
-function weerBeschrijving(code) {
+function weerBeschrijving(code, dag) {
+  if (!dag && code <= 1) return ["\u{1F319}", "helder"];   // na zonsondergang geen zon meer
+  if (!dag && code === 2) return ["\u2601", "half bewolkt"];
   if (code === 0) return ["\u2600", "zonnig"];
   if (code === 1) return ["\u2600", "overwegend zonnig"];
   if (code === 2) return ["\u26C5", "half bewolkt"];
@@ -723,13 +725,13 @@ async function haalWeer() {
   if (!CONFIG.WEER_AAN) return;
   try {
     const url = "https://api.open-meteo.com/v1/forecast?latitude=" + CONFIG.WEER_LAT + "&longitude=" + CONFIG.WEER_LON +
-      "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+      "&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
       "&timezone=Europe%2FBrussels&forecast_days=1";
     const r = await fetch(url, { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     weer = {
-      nu: Math.round(j.current.temperature_2m), code: j.current.weather_code,
+      nu: Math.round(j.current.temperature_2m), code: j.current.weather_code, dag: j.current.is_day !== 0,
       min: Math.round(j.daily.temperature_2m_min[0]), max: Math.round(j.daily.temperature_2m_max[0]),
       regen: j.daily.precipitation_probability_max ? j.daily.precipitation_probability_max[0] : null,
       tijd: Date.now()
@@ -745,7 +747,7 @@ function weerActueel() { return CONFIG.WEER_AAN && weer && Date.now() - weer.tij
 function weerRegels() {
   const w = weerActueel();
   if (!w) return null;
-  const [ico, tekst] = weerBeschrijving(w.code);
+  const [ico, tekst] = weerBeschrijving(w.code, w.dag);
   const kort = w.nu + "\u00B0" + (tekst ? " " + tekst : "");
   let lang = "Vandaag " + w.min + "\u00B0 tot " + w.max + "\u00B0";
   if (w.regen !== null && w.regen >= 30) lang += ", " + w.regen + "% kans op regen";
