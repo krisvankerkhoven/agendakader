@@ -10,7 +10,7 @@
  */
 
 // Verschijnt in de Sheet bij Status, zodat je ziet of de nieuwste versie echt in gebruik is
-const SCRIPT_VERSIE = '1 januari 2027, versie 9';
+const SCRIPT_VERSIE = '1 januari 2027, versie 10';
 
 // Agenda-ID: Google Agenda > instellingen van de agenda > "Agenda integreren" > Agenda-ID
 const AGENDA_ID = 'PLAK_HIER_DE_AGENDA_ID@group.calendar.google.com';
@@ -23,6 +23,7 @@ const DIA_MAP_ID = 'PLAK_HIER_DE_DIA_MAP_ID';
 const MAX_DIA_FOTOS = 12;        // meer foto's maakt het gegevensadres te zwaar voor het kader
 const VOLGEND_DAGEN = 14;        // hoeveel dagen vooruit het eerstvolgende bezoek gezocht wordt
 const OUDE_DOOS = 'oude doos';   // submap van de dia-map met oude foto's (naam van de map, hoofdletters maken niet uit)
+const TEKENINGEN = 'tekeningen'; // submap van de dia-map met tekeningen; de laatst toegevoegde is de tekening van de week
 const MAX_DIA_BYTES = 450000;    // grotere foto's worden eerst verkleind via een miniatuur
 
 // Pagina van het rusthuis waar het weekmenu als afbeelding op staat
@@ -117,6 +118,8 @@ const INSTELLINGEN = [
   ['FOTO_NAAM', 'ja', 'Enkel met FOTO_TEKST: bestandsnaam als tekst bij de foto: ja of nee. Namen zoals IMG_1234 blijven weg'],
   ['DIA_NIEUW_ELKE', 3, 'Een nieuwe foto komt een dag lang terug na zoveel andere foto\'s'],
   ['DIA_OUD_AANTAL', 2, 'Hoeveel foto\'s per dag uit de map Oude doos komen (0 tot 12)'],
+  ['TEKENING_DAGEN', 7, 'Hoeveel dagen de laatste tekening uit de map Tekeningen vaker in beeld komt (0 tot 60)'],
+  ['TEKENING_ELKE', 4, 'De tekening van de week komt terug na zoveel andere foto\'s (1 tot 100)'],
   ['AFTELLEN', 'ja', 'Aftellen naar verjaardagen en feestdagen: ja of nee'],
   ['AFTEL_DAGEN', 10, 'Vanaf hoeveel dagen vooraf aftellen (1 tot 14)'],
   ['FEESTDAGEN', 'ja', 'Feestdagen tonen, met een wens op de dag zelf: ja of nee'],
@@ -232,8 +235,10 @@ function bewaakKader() {
 }
 
 // De laatst toegevoegde foto, als die minder dan 24 uur in de map staat
-function nieuwsteFoto(alle, nu) {
-  const vers = alle.filter(function (f) { return nu - f.getDateCreated() < 24 * 3600 * 1000; });
+function nieuwsteFoto(alle, nu) { return laatsteBinnen(alle, nu, 1); }
+
+function laatsteBinnen(alle, nu, dagen) {
+  const vers = alle.filter(function (f) { return nu - f.getDateCreated() < dagen * 24 * 3600 * 1000; });
   return vers.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); })[0] || null;
 }
 
@@ -251,7 +256,7 @@ function fotosVanDeDag(alle, datum, aantal) {
 function diaKenmerk() {
   try {
     const map = DriveApp.getFolderById(DIA_MAP_ID);
-    const lijst = beeldenIn(map).concat(oudeFotos(map)).map(function (f) { return f.getId() + f.getName(); }).sort().join('|');
+    const lijst = beeldenIn(map).concat(oudeFotos(map), tekeningenIn(map)).map(function (f) { return f.getId() + f.getName(); }).sort().join('|');
     return md5(lijst);
   } catch (err) { return ''; }
 }
@@ -265,32 +270,43 @@ function beeldenIn(map) {
   return uit;
 }
 
-// Foto's uit de submap "Oude doos" van de dia-map; bestaat die niet, dan een lege lijst
-function oudeFotos(map) {
+// Foto's uit de submappen "Oude doos" en "Tekeningen" van de dia-map; bestaat de submap niet, dan een lege lijst
+function oudeFotos(map) { return uitSubmap(map, OUDE_DOOS); }
+function tekeningenIn(map) { return uitSubmap(map, TEKENINGEN); }
+
+function uitSubmap(map, naam) {
   const mappen = map.getFolders();
   while (mappen.hasNext()) {
     const m = mappen.next();
-    if (m.getName().trim().toLowerCase() === OUDE_DOOS) return beeldenIn(m);
+    if (m.getName().trim().toLowerCase() === naam) return beeldenIn(m);
   }
   return [];
 }
 
-function aantalOud() {
-  const w = (leesSheet() || {}).DIA_OUD_AANTAL;
-  const n = w === undefined || w === '' ? 2 : Number(w);
-  return n >= 0 && n <= MAX_DIA_FOTOS && n % 1 === 0 ? n : 2;
+function aantalOud() { return getalUitSheet('DIA_OUD_AANTAL', 2, MAX_DIA_FOTOS); }
+
+// Geheel getal van 0 tot max uit de Sheet; anders de standaardwaarde
+function getalUitSheet(naam, standaard, max) {
+  const w = (leesSheet() || {})[naam];
+  const n = w === undefined || w === '' ? standaard : Number(w);
+  return n >= 0 && n <= max && n % 1 === 0 ? n : standaard;
 }
 
-// Stelt de foto's van vandaag samen: de nieuwste eerst, en de oude foto's verspreid tussen de andere
-function kiesDia(gewoon, oud, nu, maxOud) {
-  const nieuw = nieuwsteFoto(gewoon, nu);
+// Stelt de foto's van vandaag samen: de nieuwste eerst, dan de tekening van de week, en de oude foto's verspreid
+// tussen de andere. Eerdere tekeningen draaien mee met de gewone foto's.
+function kiesDia(foto, oud, nu, maxOud, tekeningen, tekeningDagen) {
+  const week = laatsteBinnen(tekeningen, nu, tekeningDagen);
+  const gewoon = foto.concat(tekeningen.filter(function (f) { return f !== week; }));
+  const isTekening = function (f) { return tekeningen.indexOf(f) >= 0; };
+  const nieuw = nieuwsteFoto(foto, nu);
   const uitOud = maxOud ? fotosVanDeDag(oud, nu, maxOud) : [];
-  const plaats = MAX_DIA_FOTOS - uitOud.length - (nieuw ? 1 : 0);
+  const plaats = MAX_DIA_FOTOS - uitOud.length - (nieuw ? 1 : 0) - (week ? 1 : 0);
   const rest = plaats > 0 ? fotosVanDeDag(gewoon.filter(function (f) { return f !== nieuw; }), nu, plaats) : [];
-  const keuze = rest.map(function (f) { return { f: f }; });
+  const keuze = rest.map(function (f) { return { f: f, tekening: isTekening(f) }; });
   uitOud.forEach(function (f, i) {
     keuze.splice(Math.floor((i + 1) * rest.length / (uitOud.length + 1)) + i, 0, { f: f, oud: true });
   });
+  if (week) keuze.unshift({ f: week, tekening: true, week: true });
   if (nieuw) keuze.unshift({ f: nieuw, nieuw: true });
   return keuze.slice(0, MAX_DIA_FOTOS);
 }
@@ -312,12 +328,12 @@ function dia() {
   const lijst = [];
   let map;
   try { map = DriveApp.getFolderById(DIA_MAP_ID); } catch (err) { return lijst; }
-  kiesDia(beeldenIn(map), oudeFotos(map), new Date(), aantalOud()).forEach(function (k) {
+  kiesDia(beeldenIn(map), oudeFotos(map), new Date(), aantalOud(), tekeningenIn(map), getalUitSheet('TEKENING_DAGEN', 7, 60)).forEach(function (k) {
     const f = k.f;
     try {
       const blob = lichteFoto(f, MAX_DIA_BYTES, 1000);
       if (!blob) return;
-      lijst.push({ nieuw: !!k.nieuw, oud: !!k.oud, naam: f.getName().replace(/\.[^.]+$/, ''),
+      lijst.push({ nieuw: !!k.nieuw, oud: !!k.oud, tekening: !!k.tekening, week: !!k.week, naam: f.getName().replace(/\.[^.]+$/, ''),
                    src: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) });
     } catch (err) { Logger.log('Foto overgeslagen: ' + f.getName() + ' ' + err); }
   });
@@ -491,7 +507,7 @@ function test() {
   const inhoud = doGet().getContent();
   const dia1 = doGet({ parameter: { dia: '1' } }).getContent();
   const d = JSON.parse(dia1);
-  Logger.log('Diavoorstelling: ' + d.slides.length + ' foto(\'s), waarvan ' + d.slides.filter(function (x) { return x.oud; }).length + ' uit de oude doos, ' + Math.round(dia1.length / 1024) + ' KB');
+  Logger.log('Diavoorstelling: ' + d.slides.length + ' foto(\'s), waarvan ' + d.slides.filter(function (x) { return x.oud; }).length + ' uit de oude doos en ' + d.slides.filter(function (x) { return x.tekening; }).length + ' tekening(en), ' + Math.round(dia1.length / 1024) + ' KB');
   Logger.log('Maaltijden deze week: ' + (d.menu && Object.keys(d.menu.dagen).length ? JSON.stringify(d.menu.dagen) : 'niet gevonden'));
   Logger.log('Bewaking: ' + (ScriptApp.getProjectTriggers().length ? 'aan' : 'uit, voer maakInstellingen uit'));
   Logger.log('Instellingen: ' + JSON.stringify(leesInstellingen()));
