@@ -10,7 +10,7 @@
  */
 
 // Verschijnt in de Sheet bij Status, zodat je ziet of de nieuwste versie echt in gebruik is
-const SCRIPT_VERSIE = '27 december 2026, versie 7';
+const SCRIPT_VERSIE = '1 januari 2027, versie 8';
 
 // Agenda-ID: Google Agenda > instellingen van de agenda > "Agenda integreren" > Agenda-ID
 const AGENDA_ID = 'PLAK_HIER_DE_AGENDA_ID@group.calendar.google.com';
@@ -106,6 +106,9 @@ const INSTELLINGEN = [
   ['DIA_MENU_SECONDEN', 30, 'Hoelang de agenda tussen de foto\'s blijft staan (minstens 5 seconden)'],
   ['DIA_MENU_ELKE', 6, 'Na hoeveel foto\'s de agenda even terugkomt'],
   ['FOTO_TEKST', 'nee', 'Dag, uur, weer en berichten onder de foto: ja of nee. Bij nee is de foto schermvullend'],
+  ['WEER_MORGEN_UUR', 16, 'Vanaf dit uur het weer van morgen (0 tot 24; 24 = nooit)'],
+  ['VOETBAL', 'ja', 'Wedstrijden, livescore en eindstand van RSC Anderlecht: ja of nee'],
+  ['VOETBAL_TOT_UUR', 12, 'De dag na de match blijft de eindstand staan tot dit uur (0 tot 24)'],
   ['MAALTIJDEN', 'ja', 'Ontbijt, lunch en avondeten in de agenda: ja of nee'],
   ['ONTBIJT_UUR', 8, 'Uur van het ontbijt (0 tot 23)'],
   ['LUNCH_UUR', 12, 'Uur van de lunch (0 tot 23)'],
