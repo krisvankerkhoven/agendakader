@@ -128,6 +128,8 @@
   #dia { padding: 0; background: #1d1c1a; color: #f6f1e7; }
   .dia-stage { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
   .dia-stage img { width: 100%; height: 100%; object-fit: contain; display: block; }   /* zo groot mogelijk, nooit bijgesneden */
+  .dia-stage.muur { background: #e9e1d1; }   /* een tekening hangt ingekaderd aan een lichte muur */
+  .dia-stage img.tekening { width: auto; height: auto; flex: 0 0 auto; background: #fff; border: 2vmin solid #8a5a33; outline: 0.4vmin solid #5f3b1e; box-shadow: 0 1.2vmin 3vmin rgba(0, 0, 0, 0.35); box-sizing: content-box; }
   #dia.zonder-tekst .dia-msg, #dia.zonder-tekst .dia-bar { display: none; }
   .dia-bar { flex: 0 0 auto; padding: 2vh 4vw; background: #2b2a28; display: flex; justify-content: space-between; align-items: center; gap: 3vw; }
   .dia-dag { font-size: 6.5vmin; font-weight: 700; line-height: 1.1; white-space: nowrap; }
@@ -252,6 +254,7 @@ const CONFIG = {
   FOTO_TEKST: false,         // false = foto's schermvullend zonder tekst; true = met dag, uur, weer en berichten eronder
   FOTO_NAAM: true,           // enkel met FOTO_TEKST: bestandsnaam bij de foto ("Gus op de fiets.jpg")
   DIA_NIEUW_ELKE: 3,         // een nieuwe foto komt een dag lang terug na zoveel andere foto's
+  TEKENING_ELKE: 4,          // de tekening van de week (map Tekeningen) komt terug na zoveel andere foto's
   DIM_AAN: true,             // 's avonds donkere kleuren
   DIM_VAN_UUR: 20,
   DIM_TOT_UUR: 8,
@@ -295,7 +298,7 @@ const VANOP_AFSTAND = {
   MODUS: ["auto", "agenda", "foto"],
   DIA_VAN_UUR: [0, 24], DIA_TOT_UUR: [0, 24], DIA_VOOR_MIN: [0, 1440], DIA_NA_MIN: [0, 1440],
   DIA_SECONDEN: [5, 3600], DIA_MENU_SECONDEN: [5, 3600], DIA_MENU_ELKE: [1, 100],
-  DIA_NIEUW_ELKE: [1, 100], DIM_AAN: "janee", DIM_VAN_UUR: [0, 24], DIM_TOT_UUR: [0, 24],
+  DIA_NIEUW_ELKE: [1, 100], TEKENING_ELKE: [1, 100], DIM_AAN: "janee", DIM_VAN_UUR: [0, 24], DIM_TOT_UUR: [0, 24],
   AFTELLEN: "janee", AFTEL_DAGEN: [1, 14], FEESTDAGEN: "janee",
   FOTO_TEKST: "janee", TOON_KLOK: "janee", MAALTIJDEN: "janee", ONTBIJT_UUR: [0, 23], LUNCH_UUR: [0, 23],
   AVONDETEN_UUR: [0, 23], MAALTIJD_VOOR_MIN: [0, 240], MAALTIJD_DUUR_MIN: [0, 240],
@@ -1128,12 +1131,16 @@ function diaActief(n) {
   return !dichtbij && !maaltijden(n).some(m => n >= m.start - CONFIG.MAALTIJD_VOOR_MIN * 60000 && n < m.end);
 }
 
-// Volgorde van de foto's: de nieuwe foto eerst, en daarna telkens na DIA_NIEUW_ELKE andere foto's
+// Volgorde van de foto's: de nieuwe foto eerst, en daarna telkens na DIA_NIEUW_ELKE andere foto's.
+// De tekening van de week komt zo ook terug, na TEKENING_ELKE andere foto's.
 function fotoReeks() {
-  const nieuw = DIA.slides.find(s => s.nieuw), rest = DIA.slides.filter(s => s !== nieuw);
-  if (!nieuw) return rest;
-  const r = [nieuw];
-  rest.forEach((s, i) => { r.push(s); if ((i + 1) % CONFIG.DIA_NIEUW_ELKE === 0 && i < rest.length - 1) r.push(nieuw); });
+  const nieuw = DIA.slides.find(s => s.nieuw), week = DIA.slides.find(s => s.week && s !== nieuw);
+  const rest = DIA.slides.filter(s => s !== nieuw && s !== week), r = [nieuw, week].filter(Boolean);
+  rest.forEach((s, i) => { r.push(s); 
+    if (i === rest.length - 1) return;
+    if (nieuw && (i + 1) % CONFIG.DIA_NIEUW_ELKE === 0) r.push(nieuw);
+    if (week && (i + 1) % CONFIG.TEKENING_ELKE === 0) r.push(week);
+  });
   return r;
 }
 
@@ -1145,6 +1152,17 @@ function diaReeks() {
   return r;
 }
 
+// Maakt de tekening zo groot als past, met plaats voor de kader errond
+function hangOp(img, stage) {
+  const pas = () => {
+    if (!img.naturalWidth || !stage.clientWidth) return;
+    const rand = Math.min(innerWidth, innerHeight) * 0.11;
+    const f = Math.min((stage.clientWidth - rand) / img.naturalWidth, (stage.clientHeight - rand) / img.naturalHeight);
+    img.style.width = Math.floor(img.naturalWidth * f) + "px"; img.style.height = Math.floor(img.naturalHeight * f) + "px";
+  };
+  img.className = "tekening"; img.onload = pas; pas();
+}
+
 function volgendeDia() {
   const reeks = diaReeks();
   if (!reeks.length) return;
@@ -1152,13 +1170,15 @@ function volgendeDia() {
   const item = reeks[DIA.index];
   const stage = document.getElementById("diaStage");
   stage.innerHTML = "";
+  stage.classList.toggle("muur", item.t === "foto" && !!item.s.tekening);
   DIA.tussendoor = item.t !== "foto"; DIA.weer = item.t === "weer";
   document.getElementById("dia").classList.toggle("hidden", DIA.tussendoor);
   if (!DIA.tussendoor) {
     document.getElementById("day").classList.add("hidden"); document.getElementById("weer").classList.add("hidden");
-    const img = document.createElement("img"); img.alt = ""; img.src = item.s.src; stage.append(img);
+    const img = document.createElement("img"); img.alt = ""; if (item.s.tekening) hangOp(img, stage);
+    img.src = item.s.src; stage.append(img);
     const tekst = CONFIG.FOTO_TEKST && CONFIG.FOTO_NAAM ? fotoTekst(item.s.naam) : "";
-    const label = !CONFIG.FOTO_TEKST ? "" : item.s.nieuw ? "Nieuwe foto" : item.s.oud ? "Uit de oude doos" : "";
+    const label = !CONFIG.FOTO_TEKST ? "" : item.s.nieuw ? "Nieuwe foto" : item.s.oud ? "Uit de oude doos" : item.s.week ? "Tekening van de week" : "";
     if (tekst || label) {
       const d = document.createElement("div"); d.className = "dia-naam";
       if (label) { const k = document.createElement(tekst ? "small" : "span"); k.textContent = label; d.append(k); }
