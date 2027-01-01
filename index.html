@@ -12,6 +12,7 @@
     --soft: #4d4a44;      /* donkergrijs voor bijzaken, contrast minstens 7 op 1 */
     --accent: #25503f;    /* donkergroen voor "Vandaag" */
     --paars: #55307f;     /* voetbal */
+    --vak: #ece4d4;       /* achtergrond van de vakjes op het weerscherm */
     --line: #ddd4c4;
     --night-bg: #000;
     --night-text: #5a5a5a;
@@ -87,10 +88,34 @@
   .item.tomorrow .photo { width: calc(11vmin * var(--s)); height: calc(11vmin * var(--s)); margin: 0 calc(1.5vmin * var(--s)); }
 
   .meer { font-size: calc(5.5vmin * var(--s)); color: var(--soft); }
-  .weather { font-size: calc(5.2vmin * var(--s)); color: var(--soft); margin-top: 1.5vh; line-height: 1.2; }
-  .weather .wico { margin-right: 1.5vmin; }
+  .weather { font-size: calc(5.5vmin * var(--s)); color: var(--soft); margin-top: 2vh; line-height: 1.2; }
+  .weather .wico svg { width: 1.9em; height: 1.9em; vertical-align: -0.6em; margin-right: 1.5vmin; }
   .weather .kort { font-weight: 600; }
   .weather .zin { margin-top: 0.8vh; }
+
+  /* Weerscherm: eigen scherm tussen de foto's, met grote letters en getekende symbolen */
+  #weer { padding: 4vh 4vw; justify-content: space-between; gap: 2vh; }
+  .w-kop { display: flex; align-items: center; gap: 5vmin; }
+  .w-kop svg { width: 26vmin; height: 26vmin; flex: 0 0 auto; }
+  .w-dag { font-size: 8.5vmin; line-height: 1.1; font-weight: 600; color: var(--soft); }
+  .w-temp { font-size: 15vmin; line-height: 1.05; font-weight: 700; white-space: nowrap; }
+  .w-tekst { display: flex; flex-direction: column; gap: 1.6vh; }
+  .w-zin { display: flex; align-items: center; gap: 2.5vmin; font-size: 7.2vmin; line-height: 1.15; font-weight: 600; }
+  .w-zin svg { width: 8.5vmin; height: 8.5vmin; flex: 0 0 auto; }
+  .w-delen { display: flex; gap: 2.5vmin; }
+  .w-deel { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 2vmin; padding: 1.5vh 1.5vmin; border-radius: 2vmin; background: var(--vak); }
+  .w-deel svg { width: 12vmin; height: 12vmin; flex: 0 0 auto; }
+  .w-naam { font-size: 5vmin; line-height: 1.15; color: var(--soft); font-weight: 600; }
+  .w-graad { font-size: 7.5vmin; line-height: 1.1; font-weight: 700; }
+  @media (orientation: portrait) {
+    .w-kop { gap: 3vmin; }
+    .w-kop svg { width: 22vmin; height: 22vmin; }
+    .w-dag { font-size: 7.5vmin; }
+    .w-temp { font-size: 11vmin; white-space: normal; }
+    .w-delen { gap: 1.5vmin; }
+    .w-deel { flex-direction: column; text-align: center; padding: 1.5vh 0; }
+  }
+  body.avond #weer svg, body.avond .weather svg { filter: brightness(0.75); }
 
   /* Voetbal: ploegen onder elkaar met de stand rechts, in het paars van Anderlecht */
   .item.voetbal .when { color: var(--paars); }
@@ -108,7 +133,7 @@
   .dia-dag { font-size: 6.5vmin; font-weight: 700; line-height: 1.1; white-space: nowrap; }
   .dia-uur { font-size: 6.5vmin; line-height: 1.1; color: #e8dfcc; margin-top: 0.5vh; white-space: nowrap; }
   .dia-weer { text-align: right; font-size: 5.5vmin; line-height: 1.2; color: #e8dfcc; }
-  .dia-weer .wico { margin-right: 1.5vmin; }
+  .dia-weer .wico svg { width: 1.6em; height: 1.6em; vertical-align: -0.45em; margin-right: 1.5vmin; }
   .dia-weer .klein { font-size: 5vmin; color: #e8dfcc; margin-top: 0.5vh; }
   .dia-msg { flex: 0 0 auto; background: #2b2a28; border-top: 0.3vmin solid #403e3a; padding: 1.2vh 4vw; font-size: 5.5vmin; line-height: 1.25; color: #e8dfcc; }
   .dia-msg:empty { display: none; }
@@ -134,7 +159,7 @@
   }
 
   /* 's Avonds: donkere kleuren, zodat het scherm weinig licht geeft */
-  body.avond { --bg: #161513; --text: #cfc7b8; --soft: #b3ab9d; --accent: #93c2b2; --paars: #c3a9e6; --line: #38352f; }
+  body.avond { --bg: #161513; --text: #cfc7b8; --soft: #b3ab9d; --accent: #93c2b2; --paars: #c3a9e6; --line: #38352f; --vak: #24221e; }
   body.avond .care { background: #24221e; }
   body.avond .care.done { background: none; }
   body.avond .photo img, body.avond img.photo { filter: brightness(0.6); }
@@ -166,6 +191,8 @@
     <div id="diaWeer" class="dia-weer"></div>
   </div>
 </main>
+
+<main id="weer" class="screen hidden"></main>
 
 <main id="night" class="screen night hidden">
   <div id="nightBig" class="big"></div>
@@ -212,6 +239,10 @@ const CONFIG = {
   WEER_LON: 4.08,
   WEER_OP_DAGSCHERM: true,   // weerbericht onder de datum op het dagoverzicht
   WEER_MORGEN_UUR: 16,       // vanaf dit uur het weerbericht van morgen in plaats van dat van vandaag
+
+  WEER_SCHERM: true,         // apart weerscherm met grote tekst, tussen de foto's en afwisselend met de agenda
+  WEER_SCHERM_SECONDEN: 20,  // hoelang het weerscherm blijft staan
+  WEER_SCHERM_ELKE: 120,     // zonder foto's (bv. 's avonds): om de zoveel seconden het weerscherm
 
   // Voetbal: wedstrijden, livescore en eindstand van één ploeg (ESPN, gratis, zonder sleutel)
   VOETBAL: true,
@@ -269,7 +300,7 @@ const VANOP_AFSTAND = {
   FOTO_TEKST: "janee", TOON_KLOK: "janee", MAALTIJDEN: "janee", ONTBIJT_UUR: [0, 23], LUNCH_UUR: [0, 23],
   AVONDETEN_UUR: [0, 23], MAALTIJD_VOOR_MIN: [0, 240], MAALTIJD_DUUR_MIN: [0, 240],
   FOTO_NAAM: "janee", VOLGEND_BEZOEK: "janee",
-  WEER_AAN: "janee", WEER_MORGEN_UUR: [0, 24], VOETBAL: "janee", VOETBAL_TOT_UUR: [0, 24], TOON_NACHTSCHERM: "janee", NACHT: [0, 24], OCHTEND: [0, 24],
+  WEER_AAN: "janee", WEER_SCHERM: "janee", WEER_MORGEN_UUR: [0, 24], VOETBAL: "janee", VOETBAL_TOT_UUR: [0, 24], TOON_NACHTSCHERM: "janee", NACHT: [0, 24], OCHTEND: [0, 24],
   STANDAARD_BERICHT: "tekst"
 };
 
@@ -540,8 +571,9 @@ function render() {
   const day = document.getElementById("day");
   const night = document.getElementById("night");
 
+  const weerScherm = document.getElementById("weer");
   if (deel === "nacht" && CONFIG.TOON_NACHTSCHERM) {
-    day.classList.add("hidden"); night.classList.remove("hidden");
+    day.classList.add("hidden"); weerScherm.classList.add("hidden"); night.classList.remove("hidden");
     document.getElementById("nightBig").textContent = CONFIG.NACHT_GROOT;
     document.getElementById("nightSmall").textContent = CONFIG.NACHT_KLEIN;
     return;
@@ -550,7 +582,9 @@ function render() {
 
   // Rustig moment? Dan diavoorstelling in plaats van het dagoverzicht (dat tussen de foto's af en toe terugkomt)
   if (!diaActief(n)) stopDia();
-  else if (!DIA.tussendoor) { day.classList.add("hidden"); toonDia(n); return; }
+  else if (!DIA.tussendoor) { day.classList.add("hidden"); weerScherm.classList.add("hidden"); toonDia(n); return; }
+  if (weerBeurt(n) && toonWeer(weerScherm)) { day.classList.add("hidden"); return; }
+  weerScherm.classList.add("hidden");
   day.classList.remove("hidden");
 
   document.getElementById("weekday").textContent = DAGEN[n.getDay()];
@@ -565,10 +599,11 @@ function render() {
   const wr = CONFIG.WEER_OP_DAGSCHERM ? weerRegels() : null;
   weerEl.innerHTML = "";
   if (wr) {
-    const i = document.createElement("span"); i.className = "wico"; i.textContent = wr.ico;
+    const i = document.createElement("span"); i.className = "wico"; i.innerHTML = symbool(wr.ico);
     const k = document.createElement("span"); k.className = "kort"; k.textContent = wr.kort;
     weerEl.append(i, k);
-    wr.zinnen.forEach(z => { const b = document.createElement("div"); b.className = "zin hidden"; b.textContent = z; weerEl.append(b); });   // pasAan() toont wat past
+    // Met een apart weerscherm volstaat hier de eerste zin
+    (CONFIG.WEER_SCHERM ? wr.zinnen.slice(0, 1) : wr.zinnen).forEach(z => { const b = document.createElement("div"); b.className = "zin hidden"; b.textContent = z.t; weerEl.append(b); });   // pasAan() toont wat past
   }
   weerEl.classList.toggle("hidden", !wr);
 
@@ -764,22 +799,42 @@ function pasAan(day, items) {
 // ===== Weer van vandaag (Open-Meteo) =====
 let weer = null;   // { nu, code, min, max, regen, tijd }
 
-// WMO-weercode → [symbool, tekst]
-function weerBeschrijving(code, dag) {
-  if (!dag && code <= 1) return ["\u{1F319}", "helder"];   // na zonsondergang geen zon meer
-  if (!dag && code === 2) return ["\u2601", "half bewolkt"];
-  if (code === 0) return ["\u2600", "zonnig"];
-  if (code === 1) return ["\u2600", "overwegend zonnig"];
-  if (code === 2) return ["\u26C5", "half bewolkt"];
-  if (code === 3) return ["\u2601", "bewolkt"];
-  if (code === 45 || code === 48) return ["\u{1F32B}", "mistig"];
-  if (code >= 51 && code <= 57) return ["\u{1F327}", "motregen"];
-  if (code >= 61 && code <= 67) return ["\u{1F327}", "regen"];
-  if (code >= 71 && code <= 77) return ["\u2744", "sneeuw"];
-  if (code >= 80 && code <= 82) return ["\u{1F327}", "buien"];
-  if (code === 85 || code === 86) return ["\u2744", "sneeuwbuien"];
-  if (code >= 95) return ["\u26C8", "onweer"];
-  return ["", ""];
+// Getekende symbolen: die zien er op elk toestel hetzelfde uit, ook op een kader met een oude Android
+const WOLK = (kleur, op = "") => '<path ' + op + ' fill="' + kleur + '" d="M28 66a17 17 0 0 1-2-34 23 23 0 0 1 44-5 20 20 0 0 1 4 39z"/>';
+const ZON = (x, y, r) => '<g stroke="#e59a0c" stroke-width="5" stroke-linecap="round">' + [0, 45, 90, 135, 180, 225, 270, 315].map(h => {
+  const c = Math.cos(h * Math.PI / 180), s = Math.sin(h * Math.PI / 180);
+  return '<line x1="' + (x + c * (r + 7)).toFixed(1) + '" y1="' + (y + s * (r + 7)).toFixed(1) + '" x2="' + (x + c * (r + 16)).toFixed(1) + '" y2="' + (y + s * (r + 16)).toFixed(1) + '"/>';
+}).join("") + '</g><circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#f4b223"/>';
+const DRUPPELS = (lijst, lengte) => '<g stroke="#2f7cc4" stroke-width="6" stroke-linecap="round">' + lijst.map(([x, y]) => '<line x1="' + x + '" y1="' + y + '" x2="' + (x - lengte / 3) + '" y2="' + (y + lengte) + '"/>').join("") + '</g>';
+const VLOK = (x, y) => '<g stroke="#5b9bd1" stroke-width="3.5" stroke-linecap="round">' + [0, 60, 120].map(h => '<line x1="' + x + '" y1="' + (y - 8) + '" x2="' + x + '" y2="' + (y + 8) + '" transform="rotate(' + h + ' ' + x + ' ' + y + ')"/>').join("") + '</g>';
+const SYMBOLEN = {
+  zon: ZON(50, 50, 22),
+  maan: '<path fill="#e0b64a" d="M62 14a38 38 0 1 0 24 56A32 32 0 0 1 62 14z"/>',
+  halfbewolkt: ZON(36, 34, 15) + '<g transform="translate(8 16)">' + WOLK("#8b97a5") + '</g>',
+  bewolkt: '<g transform="translate(14 -2) scale(.8)">' + WOLK("#b3bcc6") + '</g><g transform="translate(-2 18)">' + WOLK("#7d8997") + '</g>',
+  mist: WOLK("#a3adb8") + '<g stroke="#7d8997" stroke-width="6" stroke-linecap="round"><line x1="18" y1="78" x2="82" y2="78"/><line x1="28" y1="91" x2="72" y2="91"/></g>',
+  motregen: WOLK("#7d8997") + DRUPPELS([[38, 76], [62, 76]], 9),
+  regen: WOLK("#6a7684") + DRUPPELS([[32, 74], [52, 74], [72, 74]], 18),
+  sneeuw: WOLK("#8b97a5") + VLOK(30, 82) + VLOK(52, 88) + VLOK(74, 82),
+  onweer: WOLK("#5d6875") + '<path fill="#f0a81a" d="M54 60 36 82h13l-6 17 23-25H53l9-14z"/>',
+  warm: '<path fill="none" stroke="#7d8997" stroke-width="6" d="M42 60V20a9 9 0 0 1 18 0v40a18 18 0 1 1-18 0z"/><circle cx="51" cy="75" r="11" fill="#d9482b"/><path stroke="#d9482b" stroke-width="7" stroke-linecap="round" d="M51 72V28"/>',
+  koud: '<path fill="none" stroke="#7d8997" stroke-width="6" d="M42 60V20a9 9 0 0 1 18 0v40a18 18 0 1 1-18 0z"/><circle cx="51" cy="75" r="11" fill="#2f7cc4"/><path stroke="#2f7cc4" stroke-width="7" stroke-linecap="round" d="M51 72V54"/>',
+  wind: '<g fill="none" stroke="#5f7f99" stroke-width="7" stroke-linecap="round"><path d="M10 38h46a12 12 0 1 0-11-17"/><path d="M10 55h66a12 12 0 1 1-11 17"/><path d="M10 72h34a9 9 0 1 1-8 13"/></g>',
+  paraplu: '<path fill="#55307f" d="M8 52a42 40 0 0 1 84 0c-5-6-13-6-18 0-5-6-13-6-18 0-3-4-9-4-12 0-5-6-13-6-18 0-5-6-13-6-18 0z"/><path fill="none" stroke="#7d8997" stroke-width="6" stroke-linecap="round" d="M50 50v32a9 9 0 0 1-18 0"/>',
+  opgelet: '<path fill="#f0a81a" stroke="#f0a81a" stroke-width="8" stroke-linejoin="round" d="M50 14 90 84H10z"/><path stroke="#2b2a28" stroke-width="9" stroke-linecap="round" d="M50 38v22M50 74v.5"/>'
+};
+function symbool(naam) { return SYMBOLEN[naam] ? '<svg viewBox="0 0 100 100" aria-hidden="true">' + SYMBOLEN[naam] + '</svg>' : ""; }
+
+// WMO-weercode → naam van het symbool. Na zonsondergang geen zon meer.
+function weerSymbool(code, dag) {
+  if (code <= 1) return dag ? "zon" : "maan";
+  if (code === 2) return dag ? "halfbewolkt" : "bewolkt";
+  if (code === 3) return "bewolkt";
+  if (code === 45 || code === 48) return "mist";
+  if (code >= 51 && code <= 57) return "motregen";
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return "regen";
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "sneeuw";
+  return code >= 95 ? "onweer" : "bewolkt";
 }
 
 async function haalWeer() {
@@ -787,14 +842,14 @@ async function haalWeer() {
   try {
     const url = "https://api.open-meteo.com/v1/forecast?latitude=" + CONFIG.WEER_LAT + "&longitude=" + CONFIG.WEER_LON +
       "&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min" +
-      "&hourly=weather_code,precipitation,cloud_cover,wind_gusts_10m&timezone=Europe%2FBrussels&forecast_days=2";
+      "&hourly=temperature_2m,weather_code,precipitation,cloud_cover,wind_gusts_10m&timezone=Europe%2FBrussels&forecast_days=2";
     const r = await fetch(url, { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     weer = {
       nu: Math.round(j.current.temperature_2m), code: j.current.weather_code, dag: j.current.is_day !== 0,
       dagen: j.daily.time.map((d, i) => ({ d, code: j.daily.weather_code[i], min: Math.round(j.daily.temperature_2m_min[i]), max: Math.round(j.daily.temperature_2m_max[i]) })),
-      uren: j.hourly.time.map((t, i) => ({ d: t.slice(0, 10), u: +t.slice(11, 13), code: j.hourly.weather_code[i], regen: j.hourly.precipitation[i] || 0, wolken: j.hourly.cloud_cover[i], wind: j.hourly.wind_gusts_10m[i] || 0 })),
+      uren: j.hourly.time.map((t, i) => ({ d: t.slice(0, 10), u: +t.slice(11, 13), temp: j.hourly.temperature_2m[i], code: j.hourly.weather_code[i], regen: j.hourly.precipitation[i] || 0, wolken: j.hourly.cloud_cover[i], wind: j.hourly.wind_gusts_10m[i] || 0 })),
       tijd: Date.now()
     };
     render();
@@ -804,34 +859,48 @@ async function haalWeer() {
 // Weer ouder dan 3 uur tonen we niet meer
 function weerActueel() { return CONFIG.WEER_AAN && weer && Date.now() - weer.tijd < 3 * 3600 * 1000 ? weer : null; }
 
-// Kop en weerbericht: { ico, kort: "Nu 6 graden", zinnen: ["Het blijft vandaag grijs, maar droog.", ...] }.
+// Kop en weerbericht: { morgen, ico, kort: "Nu 6 graden", temp, zinnen: [{ ico, t: "Het blijft vandaag grijs, maar droog." }, ...], delen }.
 // Vanaf WEER_MORGEN_UUR gaat alles over morgen.
 function weerRegels() {
   const w = weerActueel();
   if (!w) return null;
   const n = nu(), morgen = n.getHours() >= CONFIG.WEER_MORGEN_UUR;
   const dag = w.dagen.find(d => d.d === datumSleutel(startVanDag(n, morgen ? 1 : 0)));
-  const ico = code => weerBeschrijving(code, morgen || w.dag)[0];
-  if (!dag) return morgen ? null : { ico: ico(w.code), kort: "Nu " + graden(w.nu), zinnen: [] };
-  return { ico: ico(morgen ? dag.code : w.code), kort: morgen ? "Morgen " + graden(dag.max) : "Nu " + graden(w.nu), zinnen: weerbericht(dag, w.uren.filter(u => u.d === dag.d), morgen, n) };
+  if (!dag) return morgen ? null : { ico: weerSymbool(w.code, w.dag), kort: "Nu " + graden(w.nu), temp: w.nu, zinnen: [], delen: [] };
+  const uren = w.uren.filter(u => u.d === dag.d), delen = weerDelen(uren, morgen, n);
+  const ico = morgen ? dagSymbool(delen, dag.code) : weerSymbool(w.code, w.dag);
+  return { morgen, ico, kort: morgen ? "Morgen " + graden(dag.max) : "Nu " + graden(w.nu), temp: morgen ? dag.max : w.nu, zinnen: weerbericht(dag, uren, delen, morgen, n), delen };
 }
 
-const graden = t => (t < 0 ? "min " + -t : t) + (Math.abs(t) === 1 ? " graad" : " graden");
-
-// Het weerbericht in gewone zinnen, op basis van de uren tussen 8 en 23 uur. Vandaag tellen enkel de uren die nog komen.
-function weerbericht(dag, uren, morgen, n) {
-  const delen = [["in de voormiddag", 8, 12], ["in de namiddag", 12, 18], ["vanavond", 18, 23]].map(([naam, van, tot]) => {
+// Voormiddag, namiddag en avond, met wat er dan valt. Vandaag tellen enkel de uren die nog komen.
+function weerDelen(uren, morgen, n) {
+  return [["in de voormiddag", "Voormiddag", 8, 12], ["in de namiddag", "Namiddag", 12, 18], [morgen ? "'s avonds" : "vanavond", "Avond", 18, 23]].map(([naam, kort, van, tot]) => {
     const u = uren.filter(x => x.u >= van && x.u < tot && (morgen || x.u >= n.getHours()));
     if (!u.length) return null;
     const mm = u.reduce((s, x) => s + x.regen, 0), heeft = f => u.some(x => f(x.code));
-    return {
-      naam: morgen && van === 18 ? "'s avonds" : naam, mm,
+    const d = {
+      naam, kort, mm, temp: Math.round(Math.max(...u.map(x => x.temp))),
       onweer: heeft(c => c >= 95), ijzel: heeft(c => [56, 57, 66, 67].includes(c)),
       sneeuw: heeft(c => (c >= 71 && c <= 77) || c === 85 || c === 86),
       mist: u.filter(x => x.code === 45 || x.code === 48).length >= 2,
       nat: mm >= 0.3, wolken: u.reduce((s, x) => s + x.wolken, 0) / u.length
     };
+    d.ico = d.onweer ? "onweer" : d.sneeuw ? "sneeuw" : d.ijzel || mm >= 1 ? "regen" : d.nat ? "motregen" : d.mist ? "mist" : d.wolken >= 75 ? "bewolkt" : van === 18 ? "maan" : d.wolken >= 30 ? "halfbewolkt" : "zon";
+    return d;
   }).filter(Boolean);
+}
+
+// Het symbool voor de hele dag: het opvallendste weer wint, anders dat van de namiddag
+function dagSymbool(delen, code) {
+  if (!delen.length) return weerSymbool(code, true);
+  const eerste = ["onweer", "sneeuw", "regen", "motregen"].find(s => delen.some(d => d.ico === s));
+  return eerste || (delen.find(d => d.kort === "Namiddag") || delen[0]).ico;
+}
+
+const graden = t => (t < 0 ? "min " + -t : t) + (Math.abs(t) === 1 ? " graad" : " graden");
+
+// Het weerbericht in gewone zinnen, telkens met een symbool erbij
+function weerbericht(dag, uren, delen, morgen, n) {
   if (!delen.length) return [];
   const d = morgen ? "morgen" : "vandaag", D = morgen ? "Morgen" : "Vandaag";
   const kies = lijst => lijst[Number(dag.d.slice(8)) % lijst.length];   // elke dag een andere wending, maar de hele dag dezelfde
@@ -840,43 +909,81 @@ function weerbericht(dag, uren, morgen, n) {
   const totaal = delen.reduce((s, x) => s + x.mm, 0), wolken = delen.reduce((s, x) => s + x.wolken, 0) / delen.length;
   const wind = Math.max(...uren.filter(x => x.u >= 8 && (morgen || x.u >= n.getHours())).map(x => x.wind));
   const wanneer = lijst => samen(lijst.map(x => x.naam));
-  const zinnen = [];
+  const zinnen = [], zeg = (ico, t) => zinnen.push({ ico, t });
 
   // 1. Gevaarlijk of bijzonder weer eerst
   const ijzel = delen.filter(x => x.ijzel), onweer = delen.filter(x => x.onweer), sneeuw = delen.filter(x => x.sneeuw), mist = delen.filter(x => x.mist);
-  if (ijzel.length) zinnen.push("Opgelet: " + d + " kan het glad zijn door ijzel.");
-  if (wind >= 75) zinnen.push("Het gaat " + d + " stormachtig waaien, met rukwinden tot " + Math.round(wind / 5) * 5 + " kilometer per uur.");
-  if (onweer.length) zinnen.push(hoofd(wanneer(onweer)) + (morgen ? " kan het morgen" : " kan het") + " onweren.");
-  if (sneeuw.length) zinnen.push(kies([D + " valt er sneeuw.", "Er zit " + d + " sneeuw in de lucht."]));
+  if (ijzel.length) zeg("opgelet", "Opgelet: " + d + " kan het glad zijn door ijzel.");
+  if (wind >= 75) zeg("wind", "Het gaat " + d + " stormachtig waaien, met rukwinden tot " + Math.round(wind / 5) * 5 + " kilometer per uur.");
+  if (onweer.length) zeg("onweer", hoofd(wanneer(onweer)) + (morgen ? " kan het morgen" : " kan het") + " onweren.");
+  if (sneeuw.length) zeg("sneeuw", kies([D + " valt er sneeuw.", "Er zit " + d + " sneeuw in de lucht."]));
 
   // 2. Hoe de dag eruitziet
   if (!onweer.length && !sneeuw.length && !ijzel.length) {
     if (nat.length && !droog.length) {
-      zinnen.push(totaal >= 6 ? kies(["Het wordt " + d + " een natte dag. Hou de paraplu bij de hand.", D + " regent het flink door. Een dag om gezellig binnen te blijven."])
+      zeg("paraplu", totaal >= 6 ? kies(["Het wordt " + d + " een natte dag. Hou de paraplu bij de hand.", D + " regent het flink door. Een dag om gezellig binnen te blijven."])
                               : kies(["Het blijft " + d + " druilerig, met af en toe wat regen.", D + " is het wisselvallig, met nu en dan regen."]));
     } else if (nat.length) {
       const begintNat = delen[0].nat, regen = nat.some(x => x.mm >= 2) ? "regen" : "wat regen";
-      if (begintNat && nat.length === 1) zinnen.push((morgen ? "Morgen valt er in de voormiddag " : hoofd(nat[0].naam) + " valt er ") + regen + ", daarna blijft het droog.");
-      else if (!begintNat && delen.indexOf(nat[0]) === delen.length - nat.length) zinnen.push("Het blijft " + d + " eerst droog, maar " + nat[0].naam + " volgt er " + regen + ".");
-      else zinnen.push("Het is " + d + " wisselvallig: " + wanneer(nat) + " valt er " + regen + ".");
-    } else if (wolken < 30) zinnen.push(kies([D + " krijgen we een stralende dag, met volop zon.", "De zon is " + d + " van de partij."]));
-    else if (wolken < 75) zinnen.push(kies(["Zon en wolken wisselen elkaar " + d + " af. Het blijft droog.", D + " laat de zon zich nu en dan zien, en het blijft droog."]));
-    else zinnen.push(kies(["Het blijft " + d + " grijs, maar wel droog.", D + " zit de zon achter de wolken. Regen valt er niet."]));
+      if (begintNat && nat.length === 1) zeg("paraplu", (morgen ? "Morgen valt er in de voormiddag " : hoofd(nat[0].naam) + " valt er ") + regen + ", daarna blijft het droog.");
+      else if (!begintNat && delen.indexOf(nat[0]) === delen.length - nat.length) zeg("paraplu", "Het blijft " + d + " eerst droog, maar " + nat[0].naam + " volgt er " + regen + ".");
+      else zeg("paraplu", "Het is " + d + " wisselvallig: " + wanneer(nat) + " valt er " + regen + ".");
+    } else if (wolken < 30) zeg("zon", kies([D + " krijgen we een stralende dag, met volop zon.", "De zon is " + d + " van de partij."]));
+    else if (wolken < 75) zeg("halfbewolkt", kies(["Zon en wolken wisselen elkaar " + d + " af. Het blijft droog.", D + " laat de zon zich nu en dan zien, en het blijft droog."]));
+    else zeg("bewolkt", kies(["Het blijft " + d + " grijs, maar wel droog.", D + " zit de zon achter de wolken. Regen valt er niet."]));
   }
-  if (mist.length) zinnen.push(hoofd(mist[0].naam) + " hangt er mist.");
+  if (mist.length) zeg("mist", hoofd(mist[0].naam) + " hangt er mist.");
 
   // 3. Temperatuur: wat zacht of koud is, hangt af van het seizoen
   const winter = [10, 11, 0, 1, 2].includes(n.getMonth()), t = dag.max, g = graden(t);
-  if (t <= 0) zinnen.push("Het blijft de hele dag vriezen, met hooguit " + g + ".");
-  else if (t < 6) zinnen.push("Het is koud, met hooguit " + g + ".");
-  else if (t >= 30) zinnen.push("Het wordt snikheet, tot " + g + ". Vergeet niet te drinken.");
-  else if (t >= 25) zinnen.push("Het wordt warm, tot " + g + ".");
-  else if (t >= 18) zinnen.push("Het wordt aangenaam, met " + g + ".");
-  else if (winter ? t >= 11 : t >= 15) zinnen.push("Het is zacht, met " + g + ".");
-  else zinnen.push("Het is fris, met hooguit " + g + ".");
-  if (morgen && dag.min < 0 && t > 0) zinnen.push("'s Ochtends vriest het nog.");
-  if (wind >= 50 && wind < 75) zinnen.push("Er staat een stevige wind.");
+  if (t <= 0) zeg("koud", "Het blijft de hele dag vriezen, met hooguit " + g + ".");
+  else if (t < 6) zeg("koud", "Het is koud, met hooguit " + g + ".");
+  else if (t >= 30) zeg("warm", "Het wordt snikheet, tot " + g + ". Vergeet niet te drinken.");
+  else if (t >= 25) zeg("warm", "Het wordt warm, tot " + g + ".");
+  else if (t >= 18) zeg("warm", "Het wordt aangenaam, met " + g + ".");
+  else if (winter ? t >= 11 : t >= 15) zeg("warm", "Het is zacht, met " + g + ".");
+  else zeg("koud", "Het is fris, met hooguit " + g + ".");
+  if (morgen && dag.min < 0 && t > 0) zeg("koud", "'s Ochtends vriest het nog.");
+  if (wind >= 50 && wind < 75) zeg("wind", "Er staat een stevige wind.");
   return zinnen;
+}
+
+// ===== Weerscherm =====
+// Aan de beurt? Tussen de foto's beslist de reeks. Zonder foto's (bv. 's avonds) wisselt het af met de agenda,
+// behalve tijdens een match, want dan blijft de stand staan.
+function weerBeurt(n) {
+  if (!CONFIG.WEER_SCHERM || !weerActueel()) return false;
+  if (DIA.aan) return DIA.weer;
+  if (voetbalNu(n).some(w => w.fase === "in")) return false;
+  return Date.now() / 1000 % CONFIG.WEER_SCHERM_ELKE >= CONFIG.WEER_SCHERM_ELKE - CONFIG.WEER_SCHERM_SECONDEN;
+}
+
+// Vult het weerscherm; false als er niets te vertellen valt
+function toonWeer(box) {
+  const w = weerRegels();
+  if (!w || !w.zinnen.length) return false;
+  const maak = (klasse, tekst, ico) => {
+    const d = document.createElement("div"); d.className = klasse;
+    if (ico) d.innerHTML = symbool(ico);
+    if (tekst) { const t = document.createElement("span"); t.textContent = tekst; d.append(t); }
+    return d;
+  };
+  const dag = startVanDag(nu(), w.morgen ? 1 : 0);
+  const kop = maak("w-kop", "", w.ico), titel = document.createElement("div");
+  titel.append(maak("w-dag", (w.morgen ? "Morgen, " : "Vandaag, ") + DAGEN[dag.getDay()].toLowerCase()), maak("w-temp", (w.morgen ? "" : "Nu ") + graden(w.temp)));
+  kop.append(titel);
+  const tekst = maak("w-tekst"), delen = maak("w-delen");
+  w.zinnen.forEach(z => tekst.append(maak("w-zin", z.t, z.ico)));
+  w.delen.forEach(d => {
+    const vak = maak("w-deel", "", d.ico), t = document.createElement("div");
+    t.append(maak("w-naam", d.kort), maak("w-graad", d.temp + "\u00B0"));
+    vak.append(t); delen.append(vak);
+  });
+  box.innerHTML = "";
+  box.append(kop, tekst, delen);
+  box.classList.remove("hidden");
+  while (box.scrollHeight > box.clientHeight + 1 && tekst.children.length > 1) tekst.lastElementChild.remove();   // liever een zin minder dan kleinere letters
+  return true;
 }
 
 // ===== Voetbal =====
@@ -974,7 +1081,7 @@ function voetbalRij(m, n) {
 }
 
 // ===== Diavoorstelling =====
-const DIA = { slides: [], menu: {}, kenmerk: "", laatst: 0, bezig: false, aan: false, tussendoor: false, index: -1, timer: null };
+const DIA = { slides: [], menu: {}, kenmerk: "", laatst: 0, bezig: false, aan: false, tussendoor: false, weer: false, index: -1, timer: null };
 
 function dataAdres(extra) { return CONFIG.DATA_URL + (CONFIG.DATA_URL.indexOf("?") >= 0 ? "&" : "?") + extra; }
 
@@ -1030,10 +1137,11 @@ function fotoReeks() {
   return r;
 }
 
-// Na elke DIA_MENU_ELKE foto's, en op het einde van de reeks, komt de agenda even terug
+// Na elke DIA_MENU_ELKE foto's, en op het einde van de reeks, komt de agenda even terug; halverwege het weerscherm
 function diaReeks() {
   const r = [], fotos = fotoReeks();
-  fotos.forEach((s, i) => { r.push({ t: "foto", s }); if ((i + 1) % CONFIG.DIA_MENU_ELKE === 0 || i === fotos.length - 1) r.push({ t: "agenda" }); });
+  const half = Math.ceil(CONFIG.DIA_MENU_ELKE / 2), metWeer = CONFIG.WEER_SCHERM && weerRegels();
+  fotos.forEach((s, i) => { r.push({ t: "foto", s }); if (metWeer && (i % CONFIG.DIA_MENU_ELKE) + 1 === half) r.push({ t: "weer" }); if ((i + 1) % CONFIG.DIA_MENU_ELKE === 0 || i === fotos.length - 1) r.push({ t: "agenda" }); });
   return r;
 }
 
@@ -1044,10 +1152,10 @@ function volgendeDia() {
   const item = reeks[DIA.index];
   const stage = document.getElementById("diaStage");
   stage.innerHTML = "";
-  DIA.tussendoor = item.t === "agenda";
+  DIA.tussendoor = item.t !== "foto"; DIA.weer = item.t === "weer";
   document.getElementById("dia").classList.toggle("hidden", DIA.tussendoor);
   if (!DIA.tussendoor) {
-    document.getElementById("day").classList.add("hidden");
+    document.getElementById("day").classList.add("hidden"); document.getElementById("weer").classList.add("hidden");
     const img = document.createElement("img"); img.alt = ""; img.src = item.s.src; stage.append(img);
     const tekst = CONFIG.FOTO_TEKST && CONFIG.FOTO_NAAM ? fotoTekst(item.s.naam) : "";
     const label = !CONFIG.FOTO_TEKST ? "" : item.s.nieuw ? "Nieuwe foto" : item.s.oud ? "Uit de oude doos" : "";
@@ -1058,7 +1166,7 @@ function volgendeDia() {
     }
   }
   clearTimeout(DIA.timer);
-  DIA.timer = setTimeout(volgendeDia, (DIA.tussendoor ? CONFIG.DIA_MENU_SECONDEN : CONFIG.DIA_SECONDEN) * 1000);
+  DIA.timer = setTimeout(volgendeDia, (DIA.weer ? CONFIG.WEER_SCHERM_SECONDEN : DIA.tussendoor ? CONFIG.DIA_MENU_SECONDEN : CONFIG.DIA_SECONDEN) * 1000);
   if (DIA.tussendoor) render();
 }
 
@@ -1073,9 +1181,9 @@ function toonDia(n) {
   we.innerHTML = "";
   if (w) {
     const a = document.createElement("div");
-    const i = document.createElement("span"); i.className = "wico"; i.textContent = w.ico;
+    const i = document.createElement("span"); i.className = "wico"; i.innerHTML = symbool(w.ico);
     a.append(i, document.createTextNode(w.kort));
-    const b = document.createElement("div"); b.className = "klein"; b.textContent = w.zinnen.slice(0, 2).join(" ");
+    const b = document.createElement("div"); b.className = "klein"; b.textContent = w.zinnen.slice(0, 2).map(z => z.t).join(" ");
     we.append(a, b);
   }
   // Berichten en verjaardagen blijven zichtbaar, ook tijdens de foto's
@@ -1092,7 +1200,7 @@ function toonDia(n) {
 
 function stopDia() {
   if (!DIA.aan) return;
-  DIA.aan = false; DIA.tussendoor = false; DIA.index = -1;
+  DIA.aan = false; DIA.tussendoor = false; DIA.weer = false; DIA.index = -1;
   clearTimeout(DIA.timer);
   document.getElementById("dia").classList.add("hidden");
   document.getElementById("diaStage").innerHTML = "";
@@ -1121,6 +1229,7 @@ window.matchMedia("(orientation: portrait)").addEventListener("change", () => re
   setInterval(haalDia, 5 * 60 * 1000);   // controleert zelf of het al tijd is (elk uur)
   setTimeout(haalDia, 3000);             // even wachten, zodat het dagoverzicht eerst verschijnt
   setInterval(render, 30 * 1000);
+  setInterval(() => { if (!DIA.aan && weerBeurt(nu()) !== !document.getElementById("weer").classList.contains("hidden")) render(); }, 2000);
   setInterval(async () => { await haalGegevens(); render(); }, CONFIG.GEGEVENS_ELKE_MIN * 60 * 1000);
   setTimeout(() => location.reload(), CONFIG.HERLAAD_PAGINA_ELKE_UUR * 3600 * 1000);
 })();
